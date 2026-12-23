@@ -248,7 +248,7 @@ public final class Launcher extends JFrame {
             Process process = new ProcessBuilder(command).directory(Folders.ROOT)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
             overlay.progress("Starting", "The game is opening…", -1, null);
-            Timer timer = new Timer(2500, e -> {
+            Timer timer = new Timer(6000, e -> {
                 if (process.isAlive() || process.exitValue() == 0)
                     System.exit(0);
                 overlay.say("The game closed straight away", "There may be a reason in logs\\marathon.log. If you just "

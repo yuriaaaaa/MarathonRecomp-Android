@@ -65,6 +65,7 @@ if [ ! -f "$W/generated/shader/shader_cache.cpp" ]; then
     LD_LIBRARY_PATH="$ROOT/tools/XenosRecomp/thirdparty/dxc-bin/lib/x64" "$(host_tool XenosRecomp)" \
         "$W/shaders" "$W/generated/shader/shader_cache.cpp" "$ROOT/tools/XenosRecomp/XenosRecomp/shader_common.h"
 fi
+python3 "$HERE/dxil_version.py" "$W/generated/shader/shader_cache.cpp" "$ROOT/tools/XenosRecomp/thirdparty/dxc-bin/bin/x64/dxcompiler.dll"
 
 log "Marathon Recompiled"
 cmake -S "$ROOT" -B "$W/game" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \

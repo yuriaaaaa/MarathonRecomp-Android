@@ -25,7 +25,7 @@ You need your own copy of the game: put `default.xex`, `shader.arc` and `shader_
 `MarathonRecompLib/private/`. Don't publish the result, because it contains recompiled game code.
 
 Ubuntu packages: `clang-19 lld-19 llvm-19 clang cmake ninja-build mingw-w64 openjdk-21-jdk python3
-curl unzip zip`. Also `cargo install xwin`, which downloads Microsoft's Windows SDK and C runtime.
+python3-zstandard curl unzip zip`. Also `cargo install xwin`, which downloads Microsoft's Windows SDK and C runtime.
 Then:
 
     git submodule update --init --recursive
