@@ -5,7 +5,7 @@
 
 namespace Sonicteam::SoX::Physics
 {
-    class IntersectListener : public SoX::RefCountObject
+    class IntersectListener : public RefCountObject
     {
     public:
         MARATHON_INSERT_PADDING(0x0C);

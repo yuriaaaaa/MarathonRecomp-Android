@@ -10,18 +10,22 @@ set(MSDF_ATLAS_USE_SKIA OFF)
 set(MSDF_ATLAS_NO_ARTERY_FONT ON)
 set(MSDFGEN_DISABLE_PNG ON)
 
-set(SDL2MIXER_DEPS_SHARED OFF)
-set(SDL2MIXER_VENDORED ON)
-set(SDL2MIXER_FLAC OFF)
-set(SDL2MIXER_MOD OFF)
-set(SDL2MIXER_MP3 OFF)
-set(SDL2MIXER_MIDI OFF)
-set(SDL2MIXER_OPUS OFF)
-set(SDL2MIXER_VORBIS "VORBISFILE")
-set(SDL2MIXER_WAVPACK OFF)
+set(SDLMIXER_DEPS_SHARED OFF)
+set(SDLMIXER_VENDORED ON)
+set(SDLMIXER_FLAC OFF)
+set(SDLMIXER_MOD OFF)
+set(SDLMIXER_MP3 OFF)
+set(SDLMIXER_MIDI OFF)
+set(SDLMIXER_OPUS OFF)
+set(SDLMIXER_VORBIS_STB OFF)
+set(SDLMIXER_WAVPACK OFF)
+
+set(ZLIB_BUILD_TESTING OFF)
+set(ZLIB_BUILD_SHARED OFF)
+set(ZLIB_INSTALL OFF)
 
 if (CMAKE_SYSTEM_NAME MATCHES "Linux")
-    set(PLUME_SDL_VULKAN_ENABLED ON CACHE BOOL "")
+    set(PLUME_SDL3_VULKAN_ENABLED ON CACHE BOOL "")
 endif()
 
 if (WIN32)
@@ -60,17 +64,17 @@ add_subdirectory("${MARATHON_RECOMP_THIRDPARTY_ROOT}/SDL")
 add_subdirectory("${MARATHON_RECOMP_THIRDPARTY_ROOT}/SDL_mixer")
 add_subdirectory("${MARATHON_RECOMP_THIRDPARTY_ROOT}/plume")
 if (ANDROID)
-    # Android port: FFmpeg 7.1.1 + the xmaframes patch, built with the NDK
-    # (--disable-everything --enable-decoder=xmaframes), see android/README.
+    # Android port: the same FFmpeg version and xmaframes patch as ffmpeg-core, built with the NDK
+    # with only the decoders the game uses (see android/build.sh).
     add_library(ffmpeg INTERFACE)
     target_include_directories(ffmpeg INTERFACE "${MARATHON_ANDROID_FFMPEG}/include")
     target_link_libraries(ffmpeg INTERFACE
         "${MARATHON_ANDROID_FFMPEG}/lib/libavformat.a"
         "${MARATHON_ANDROID_FFMPEG}/lib/libavcodec.a"
         "${MARATHON_ANDROID_FFMPEG}/lib/libswscale.a"
-        "${MARATHON_ANDROID_FFMPEG}/lib/libavfilter.a"
         "${MARATHON_ANDROID_FFMPEG}/lib/libswresample.a"
         "${MARATHON_ANDROID_FFMPEG}/lib/libavutil.a")
 else()
     add_subdirectory("${MARATHON_RECOMP_THIRDPARTY_ROOT}/ffmpeg-core")
 endif()
+add_subdirectory("${MARATHON_RECOMP_THIRDPARTY_ROOT}/zlib")

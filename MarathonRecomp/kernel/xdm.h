@@ -1,12 +1,19 @@
 #pragma once
 
-#include "heap.h"
 #include "memory.h"
 
 #define OBJECT_SIGNATURE           (uint32_t)'XBOX'
 #define GUEST_INVALID_HANDLE_VALUE 0xFFFFFFFF
 
 #ifndef _WIN32
+
+// Prevent conflicting definitions
+#ifdef TRUE
+#undef TRUE
+#endif
+#ifdef FALSE
+#undef FALSE
+#endif
 
 #define S_OK                       0x00000000
 #define FALSE                      0x00000000
@@ -16,7 +23,12 @@
 #define STATUS_USER_APC            0x000000C0
 #define STATUS_TIMEOUT             0x00000102
 #define STATUS_NOT_IMPLEMENTED     0xC0000002
-#define STATUS_SEMAPHORE_LIMIT_EXCEEDED             0xC0000047
+#define STATUS_INVALID_PARAMETER   0xC000000D
+#define STATUS_NO_MEMORY           0xC0000017
+#define STATUS_CONFLICTING_ADDRESSES    0xC0000018
+#define STATUS_SEMAPHORE_LIMIT_EXCEEDED 0xC0000047
+#define STATUS_FREE_VM_NOT_AT_BASE      0xC000009F
+#define STATUS_MEMORY_NOT_ALLOCATED     0xC00000A0
 #define STATUS_FAIL_CHECK          0xC0000229
 #define INFINITE                   0xFFFFFFFF
 #define FILE_ATTRIBUTE_DIRECTORY   0x00000010  
@@ -45,6 +57,7 @@
 #define ERROR_BAD_ARGUMENTS        0xA0
 #define ERROR_TOO_MANY_POSTS       0x12A
 #define ERROR_DEVICE_NOT_CONNECTED 0x48F
+#define ERROR_NOT_FOUND            0x490
 #define PAGE_READWRITE             0x04
 
 typedef union _LARGE_INTEGER {
@@ -87,11 +100,17 @@ static_assert(sizeof(WIN32_FIND_DATAA) == 320);
 
 #endif
 
+#define X_MEM_COMMIT 0x00001000
+#define X_MEM_RESERVE 0x00002000
+#define X_MEM_DECOMMIT 0x00004000
+#define X_MEM_RELEASE 0x00008000
+#define X_MEM_NOZERO 0x00800000
+#define X_MEM_LARGE_PAGES 0x20000000
+#define X_MEM_HEAP 0x40000000
+
 struct KernelObject
 {
-    virtual ~KernelObject() 
-    {
-    }
+    virtual ~KernelObject() = default;
 
     virtual uint32_t Wait(uint32_t timeout) 
     {
@@ -104,7 +123,7 @@ template<typename T, typename... Args>
 inline T* CreateKernelObject(Args&&... args)
 {
     static_assert(std::is_base_of_v<KernelObject, T>);
-    return g_userHeap.AllocPhysical<T>(std::forward<Args>(args)...);
+    return g_memory.AllocPhysical<T>(std::forward<Args>(args)...);
 }
 
 template<typename T = KernelObject>

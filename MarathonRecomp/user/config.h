@@ -34,7 +34,7 @@ public:
 #define CONFIG_LOCK_CALLBACK(name)  if (name.LockCallback) name.LockCallback(&name)
 #define CONFIG_APPLY_CALLBACK(name) if (name.ApplyCallback) name.ApplyCallback(&name)
 
-#define WINDOWPOS_CENTRED        0x2FFF0000
+#define CONFIG_WINDOWPOS_CENTRED 0x2FFF0000
 
 extern std::vector<IConfigDef*> g_configDefinitions;
 
@@ -54,12 +54,6 @@ enum class ELightDash : uint32_t
 {
     X,
     Y
-};
-
-enum class ESlidingAttack : uint32_t
-{
-    B,
-    X
 };
 
 enum class EControllerIcons : uint32_t
@@ -111,19 +105,19 @@ static constexpr int32_t FPS_MAX = 241;
 
 enum class EAntiAliasing : uint32_t
 {
-    Off = 0,
-    MSAA2x = 2,
-    MSAA4x = 4,
-    MSAA8x = 8
+    Off,
+    MSAA2x,
+    MSAA4x,
+    MSAA8x
 };
 
 enum class EShadowResolution : int32_t
 {
-    x512 = 512,
-    x1024 = 1024,
-    x2048 = 2048,
-    x4096 = 4096,
-    x8192 = 8192
+    x512,
+    x1024,
+    x2048,
+    x4096,
+    x8192
 };
 
 enum class EReflectionResolution : int32_t
@@ -163,6 +157,18 @@ enum class EPlayerCharacter : uint32_t
     Tails,
     Rouge,
     Knuckles
+};
+
+enum class EMouseInput : uint32_t
+{
+    Unknown,
+    LeftClick,
+    MiddleClick,
+    RightClick,
+    X1,
+    X2,
+    WheelUp,
+    WheelDown
 };
 
 template<typename T, bool isHidden = false>
@@ -255,5 +261,5 @@ public:
     static void Load();
     static void Save();
 
-    static bool IsControllerIconsPS3();
+    static EControllerIcons GetPreferredControllerIcons(uint32_t in_userId = 0);
 };

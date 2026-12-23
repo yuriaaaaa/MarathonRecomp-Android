@@ -1,13 +1,12 @@
 #include <stdafx.h>
-#include "xdm.h"
-#include "freelist.h"
+#include <kernel/xdm.h>
 
 Mutex g_kernelLock;
 
 void DestroyKernelObject(KernelObject* obj)
 {
     obj->~KernelObject();
-    g_userHeap.Free(obj);
+    g_memory.FreePhysical(obj);
 }
 
 uint32_t GetKernelHandle(KernelObject* obj)

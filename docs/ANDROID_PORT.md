@@ -1,6 +1,6 @@
 # Marathon Recompiled (Sonic '06) for Android: port notes
 
-An Android (arm64-v8a) port of [Marathon Recompiled](https://github.com/sonicnext-dev/MarathonRecomp). Latest build: **0.6.0** (package `com.marathonrecomp.android`). Confirmed on the device: title screen, stages (Wave Ocean completed), cutscenes, music, touch controls, mods, patches, GameBanana installs, Turnip and the FPS counter.
+An Android (arm64-v8a) port of [Marathon Recompiled](https://github.com/sonicnext-dev/MarathonRecomp). Latest build: **0.7.0** (package `com.marathonrecomp.android`), which moves the port to upstream `92474e6` (200 commits after `b43ce7f`, including v1.0.1) and is not yet tested on a device. Confirmed on the device with 0.6.0: title screen, stages (Wave Ocean completed), cutscenes, music, touch controls, mods, patches, GameBanana installs, Turnip and the FPS counter.
 
 ## What was implemented
 
@@ -34,7 +34,20 @@ Reference test device: Samsung Galaxy S25 (Snapdragon 8 Elite, Adreno 830). Resu
 
 First Android build of [Marathon Recompiled](https://github.com/sonicnext-dev/MarathonRecomp) (the PC static recompilation of Sonic the Hedgehog 2006), built on the same build machine as the WET port (2 vCPU, 8 GB RAM).
 
-## Current build: 0.6.0 (code 13)
+## 0.7.0 (code 14): upstream v1.0.1 and later
+
+Merges upstream `b43ce7f..92474e6`. The sections below describe the port as it was at 0.6.0; where they mention SDL2, `imports.cpp`, `sdl_hid.cpp` or FFmpeg 7.1.1, this section is newer.
+
+- **SDL3:** `android_main.cpp`, `touch_controls_android.cpp` and the Java layer in `android-app/.../org/libsdl/app` use SDL3 (the Java files are unmodified copies from `thirdparty/SDL/android-project`). `SDL_SetMainReady` is called on the 64 MiB game thread, because SDL3 treats the thread that initialises it as the main one. `g_androidMainThreadId` is now SDL's thread id.
+- **Threads:** upstream's `HostThread` replaces our pthread code. On Android it gets 8 MiB stacks (upstream uses 1 MiB) and a join mutex, because bionic aborts on a second `pthread_join`.
+- **Touch controls:** upstream now gives every controller its own player. On Android the touch controls always belong to player 1 and don't take its place, so the first real controller is still player 1 and both work at once (`peripheral_manager.cpp`, `peripheral_user.cpp`). The phone only vibrates while the touch controls are the ones in use (`gamepad_sdl.h`). They attach in `HID::PeripheralManagerSDL::Init`.
+- **Touch as mouse:** only for the installer. Upstream's new mouse support binds the left click to a button, so `main.cpp` turns `SDL_HINT_TOUCH_MOUSE_EVENTS` off before the game starts.
+- **Quitting:** upstream's `Exit()` sets a flag for the application loop, but the loop is paused once the launcher is in front, so on Android it still ends the process right after saving the settings.
+- **Movies:** upstream decodes the WMV movies with FFmpeg, so our FFmpeg (n8.1.2, same patch as `ffmpeg-core`) also has the ASF demuxer and the WMV and WMA decoders. A host build with the same options decodes `HD_SEGA.wmv` completely (wmv3 1280x720, wmapro 5.1).
+- **Shift-JIS:** bionic's iconv has no CP932, so `locale_android.cpp` converts through Java's charsets.
+- **Build:** the generated code goes to `android/build/generated` (`MARATHON_ANDROID_GENERATED`). `xexshaderextract` adds the movie shaders from `default.xex`. The unused vcpkg submodule is no longer fetched.
+
+## 0.6.0 (code 13)
 - `Marathon-arm64-release.apk`, package `com.marathonrecomp.android`, arm64-v8a only, minSdk 29, targetSdk 35
 - APK SHA-256 `37ec8d50a9dea289097e04684853edb51965399723ccf9ca633f20976514b445`; zip SHA-256 `401df21ff382d843d0ba4c5e9461e0eb88abf9f6e6db247ac4afe20d029bea61`
 - Adds the FPS counter and GPU driver import (see "0.6.0: FPS counter and GPU drivers"). New `libmain.so` plus libadrenotools and its four hooks.

@@ -78,10 +78,10 @@ set(MARATHON_RECOMP_PRECOMPILED_HEADERS
 )
 
 set(MARATHON_RECOMP_KERNEL_CXX_SOURCES
-    "kernel/imports.cpp"
+    "kernel/xboxkrnl.cpp"
     "kernel/xdm.cpp"
-    "kernel/heap.cpp"
     "kernel/memory.cpp"
+    "kernel/misc.cpp"
     "kernel/xam.cpp"
     "kernel/io/file_system.cpp"
 )
@@ -94,6 +94,7 @@ set(MARATHON_RECOMP_LOCALE_CXX_SOURCES
 
 if (ANDROID)
     set(MARATHON_RECOMP_OS_CXX_SOURCES
+        "os/android/locale_android.cpp"
         "os/android/logger_android.cpp"
         "os/android/media_android.cpp"
         "os/android/process_android.cpp"
@@ -105,6 +106,7 @@ if (ANDROID)
     )
 elseif (WIN32)
     set(MARATHON_RECOMP_OS_CXX_SOURCES
+        "os/win32/locale_win32.cpp"
         "os/win32/logger_win32.cpp"
         "os/win32/media_win32.cpp"
         "os/win32/process_win32.cpp"
@@ -113,6 +115,7 @@ elseif (WIN32)
     )
 elseif (CMAKE_SYSTEM_NAME MATCHES "Linux")
     set(MARATHON_RECOMP_OS_CXX_SOURCES
+        "os/linux/locale_linux.cpp"
         "os/linux/logger_linux.cpp"
         "os/linux/media_linux.cpp"
         "os/linux/process_linux.cpp"
@@ -121,6 +124,7 @@ elseif (CMAKE_SYSTEM_NAME MATCHES "Linux")
     )
 elseif (APPLE)
     set(MARATHON_RECOMP_OS_CXX_SOURCES
+        "os/macos/locale_macos.cpp"
         "os/macos/logger_macos.cpp"
         "os/macos/media_macos.cpp"
         "os/macos/process_macos.cpp"
@@ -134,7 +138,17 @@ set(MARATHON_RECOMP_CPU_CXX_SOURCES
 )
 
 set(MARATHON_RECOMP_GPU_CXX_SOURCES
+    "gpu/render_resolution.cpp"
     "gpu/video.cpp"
+    "gpu/resources.cpp"
+    "gpu/guest_convert.cpp"
+    "gpu/guest_device.cpp"
+    "gpu/guest_shader.cpp"
+    "gpu/vertex_declaration.cpp"
+    "gpu/texture_loader.cpp"
+    "gpu/surface_variant.cpp"
+    "gpu/pipeline.cpp"
+    "gpu/pipeline_precompile.cpp"
     "gpu/imgui/imgui_common.cpp"
     "gpu/imgui/imgui_font_builder.cpp"
     "gpu/imgui/imgui_snapshot.cpp"
@@ -144,29 +158,38 @@ set(MARATHON_RECOMP_APU_CXX_SOURCES
     "apu/audio.cpp"
     "apu/xma_decoder.cpp"
     "apu/embedded_player.cpp"
-    "apu/driver/sdl2_driver.cpp"
+    "apu/driver/sdl3_driver.cpp"
 )
 
 set(MARATHON_RECOMP_HID_CXX_SOURCES
     "hid/hid.cpp"
-    "hid/driver/sdl_hid.cpp"
+    "hid/peripheral/peripheral_manager.cpp"
+    "hid/peripheral/peripheral_observer.cpp"
+    "hid/peripheral/peripheral_user.cpp"
+    "hid/driver/sdl/peripheral/peripheral_manager_sdl.cpp"
 )
 
 set(MARATHON_RECOMP_PATCHES_CXX_SOURCES
     "patches/aspect_ratio_patches.cpp"
     "patches/audio_patches.cpp"
     "patches/camera_patches.cpp"
-    "patches/fps_patches.cpp"
-    "patches/frontend_listener.cpp"
+    "patches/csd_modifier.cpp"
+    "patches/csd_modifier_manager.cpp"
+    "patches/debug_patches.cpp"
     "patches/input_patches.cpp"
+    "patches/lib_patches.cpp"
     "patches/loading_patches.cpp"
+    "patches/lua_patches.cpp"
     "patches/MainMenuTask_patches.cpp"
     "patches/misc_patches.cpp"
+    "patches/movie_patches.cpp"
+    "patches/pause_listener.cpp"
     "patches/pause_patches.cpp"
     "patches/player_patches.cpp"
     "patches/SaveDataTask_patches.cpp"
     "patches/text_patches.cpp"
     "patches/TitleTask_patches.cpp"
+    "patches/ui_toggle_listener.cpp"
     "patches/video_patches.cpp"
 )
 
@@ -213,11 +236,14 @@ set(MARATHON_RECOMP_MOD_CXX_SOURCES
 
 set(MARATHON_RECOMP_UTILS_CXX_SOURCES
     "utils/bit_stream.cpp"
+    "utils/host_thread.cpp"
+    "utils/message_box.cpp"
     "utils/ring_buffer.cpp"
+    "utils/string_utils.cpp"
 )
 
 set(MARATHON_RECOMP_THIRDPARTY_SOURCES
-    "${MARATHON_RECOMP_THIRDPARTY_ROOT}/imgui/backends/imgui_impl_sdl2.cpp"
+    "${MARATHON_RECOMP_THIRDPARTY_ROOT}/imgui/backends/imgui_impl_sdl3.cpp"
     "${MARATHON_RECOMP_THIRDPARTY_ROOT}/imgui/imgui.cpp"
     "${MARATHON_RECOMP_THIRDPARTY_ROOT}/imgui/imgui_demo.cpp"
     "${MARATHON_RECOMP_THIRDPARTY_ROOT}/imgui/imgui_draw.cpp"
@@ -244,31 +270,7 @@ set(MARATHON_RECOMP_THIRDPARTY_INCLUDES
 
 set_source_files_properties(${MARATHON_RECOMP_THIRDPARTY_SOURCES} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
-set(MARATHON_RECOMP_CXX_SOURCES
-    "app.cpp"
-    "exports.cpp"
-    "main.cpp"
-    "misc_impl.cpp"
-    "preload_executable.cpp"
-    "sdl_listener.cpp"
-    "stdafx.cpp"
-    "version.cpp"
-    
-    ${MARATHON_RECOMP_KERNEL_CXX_SOURCES}
-    ${MARATHON_RECOMP_LOCALE_CXX_SOURCES}
-    ${MARATHON_RECOMP_OS_CXX_SOURCES}
-    ${MARATHON_RECOMP_CPU_CXX_SOURCES}
-    ${MARATHON_RECOMP_GPU_CXX_SOURCES}
-    ${MARATHON_RECOMP_APU_CXX_SOURCES}
-    ${MARATHON_RECOMP_HID_CXX_SOURCES}
-    ${MARATHON_RECOMP_PATCHES_CXX_SOURCES}
-    ${MARATHON_RECOMP_UI_CXX_SOURCES}
-    ${MARATHON_RECOMP_INSTALL_CXX_SOURCES}
-    ${MARATHON_RECOMP_USER_CXX_SOURCES}
-    ${MARATHON_RECOMP_UTILS_CXX_SOURCES}
-    ${MARATHON_RECOMP_MOD_CXX_SOURCES}
-    ${MARATHON_RECOMP_THIRDPARTY_SOURCES}
-)
+set(GENERATED_SOURCE_PATH ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 include("version.cmake")
 
@@ -285,13 +287,39 @@ if (MARATHON_RECOMP_METAL)
 endif()
 
 GenerateVersionSources(
-    OUTPUT_DIR ${PROJECT_SOURCE_DIR}
+    OUTPUT_DIR ${GENERATED_SOURCE_PATH}
     VERSION_TXT ${VERSION_TXT}
     H_TEMPLATE "${PROJECT_SOURCE_DIR}/res/version.h.template"
     CXX_TEMPLATE "${PROJECT_SOURCE_DIR}/res/version.cpp.template"
     BUILD_TYPE ${CMAKE_BUILD_TYPE}
     SHOW_GIT_INFO ${SHOW_GIT_INFO_AND_BUILD_TYPE}
     SHOW_BUILD_TYPE ${SHOW_GIT_INFO_AND_BUILD_TYPE}
+)
+
+set(MARATHON_RECOMP_CXX_SOURCES
+    "app.cpp"
+    "exports.cpp"
+    "main.cpp"
+    "preload_executable.cpp"
+    "sdl_listener.cpp"
+    "stdafx.cpp"
+
+    "${GENERATED_SOURCE_PATH}/version.cpp"
+
+    ${MARATHON_RECOMP_KERNEL_CXX_SOURCES}
+    ${MARATHON_RECOMP_LOCALE_CXX_SOURCES}
+    ${MARATHON_RECOMP_OS_CXX_SOURCES}
+    ${MARATHON_RECOMP_CPU_CXX_SOURCES}
+    ${MARATHON_RECOMP_GPU_CXX_SOURCES}
+    ${MARATHON_RECOMP_APU_CXX_SOURCES}
+    ${MARATHON_RECOMP_HID_CXX_SOURCES}
+    ${MARATHON_RECOMP_PATCHES_CXX_SOURCES}
+    ${MARATHON_RECOMP_UI_CXX_SOURCES}
+    ${MARATHON_RECOMP_INSTALL_CXX_SOURCES}
+    ${MARATHON_RECOMP_USER_CXX_SOURCES}
+    ${MARATHON_RECOMP_UTILS_CXX_SOURCES}
+    ${MARATHON_RECOMP_MOD_CXX_SOURCES}
+    ${MARATHON_RECOMP_THIRDPARTY_SOURCES}
 )
 
 if (WIN32)
@@ -317,9 +345,12 @@ if (WIN32)
     configure_file("res/win32/res.rc.template" "${CMAKE_BINARY_DIR}/res.rc" @ONLY)
     add_executable(MarathonRecomp ${MARATHON_RECOMP_CXX_SOURCES} "${CMAKE_BINARY_DIR}/res.rc")
 
-    # Hide console for release configurations.
     if (${CMAKE_BUILD_TYPE} MATCHES "Release")
+        # Hide console for release configurations.
         target_link_options(MarathonRecomp PRIVATE "/SUBSYSTEM:WINDOWS" "/ENTRY:mainCRTStartup")
+
+        # Emit a PDB without losing the size optimisations that /DEBUG disables.
+        target_link_options(MarathonRecomp PRIVATE "/DEBUG" "/OPT:REF" "/OPT:ICF")
     endif()
 elseif (APPLE)
     # Create version number for app bundle.
@@ -343,6 +374,20 @@ elseif (APPLE)
             MACOSX_BUNDLE_SHORT_VERSION_STRING ${MACOS_BUNDLE_VERSION}
             MACOSX_BUNDLE_ICON_FILE "game_icon.icns"
     )
+
+    target_sources(MarathonRecomp PRIVATE apu/driver/avfoundation_driver.mm)
+    target_link_libraries(MarathonRecomp PRIVATE "-framework AVFoundation" "-framework CoreMedia")
+
+    if (${CMAKE_BUILD_TYPE} MATCHES "Release")
+        # Keep LTO objects after linking so dsymutil can read their debug info.
+        target_link_options(MarathonRecomp PRIVATE "-Wl,-object_path_lto,${CMAKE_CURRENT_BINARY_DIR}/lto")
+
+        # Collect debug info into a dSYM next to the bundle.
+        add_custom_command(TARGET MarathonRecomp POST_BUILD
+                COMMAND dsymutil $<TARGET_FILE:MarathonRecomp> -o $<TARGET_BUNDLE_DIR:MarathonRecomp>.dSYM
+                VERBATIM
+        )
+    endif()
 elseif (ANDROID)
     # Android port: SDLActivity loads libmain.so and calls SDL_main.
     add_library(MarathonRecomp SHARED ${MARATHON_RECOMP_CXX_SOURCES})
@@ -350,14 +395,24 @@ elseif (ANDROID)
     set_source_files_properties(main.cpp PROPERTIES COMPILE_DEFINITIONS "main=MarathonMain" SKIP_PRECOMPILE_HEADERS ON)
     target_compile_definitions(MarathonRecomp PRIVATE
         "GAME_INSTALL_DIRECTORY=\"/storage/emulated/0/MarathonRecomp\"")
-    target_link_libraries(MarathonRecomp PRIVATE android log)
+    target_link_libraries(MarathonRecomp PRIVATE android log ZLIB::ZLIBSTATIC)
     # Keep every SDL JNI entry point (SDLActivity, HIDDeviceManager, ...) in libmain.so.
     target_link_options(MarathonRecomp PRIVATE "-Wl,--no-undefined"
-        "-Wl,--whole-archive" "$<TARGET_FILE:SDL2::SDL2-static>" "-Wl,--no-whole-archive"
+        "-Wl,--whole-archive" "$<TARGET_FILE:SDL3::SDL3-static>" "-Wl,--no-whole-archive"
         # FFmpeg's NEON assembly addresses its tables PC-relative, which needs them non-preemptible.
-        "-Wl,--exclude-libs,libavformat.a:libavcodec.a:libswscale.a:libavfilter.a:libswresample.a:libavutil.a")
+        "-Wl,--exclude-libs,libavformat.a:libavcodec.a:libswscale.a:libswresample.a:libavutil.a")
 else()
     add_executable(MarathonRecomp ${MARATHON_RECOMP_CXX_SOURCES})
+
+    # Flatpak strips and extracts debug info itself, so only split it for other builds.
+    if (${CMAKE_BUILD_TYPE} MATCHES "Release" AND NOT MARATHON_RECOMP_FLATPAK)
+        # Move debug info into a separate file and link it back via .gnu_debuglink.
+        add_custom_command(TARGET MarathonRecomp POST_BUILD
+                COMMAND ${CMAKE_OBJCOPY} --only-keep-debug $<TARGET_FILE:MarathonRecomp> $<TARGET_FILE:MarathonRecomp>.debug
+                COMMAND ${CMAKE_OBJCOPY} --strip-debug --add-gnu-debuglink=$<TARGET_FILE:MarathonRecomp>.debug $<TARGET_FILE:MarathonRecomp>
+                VERBATIM
+        )
+    endif()
 endif()
 
 if (MARATHON_RECOMP_FLATPAK)
@@ -415,8 +470,8 @@ target_link_libraries(MarathonRecomp PRIVATE
     nfd::nfd
     o1heap
     XenonUtils
-    SDL2::SDL2-static
-    SDL2_mixer
+    SDL3::SDL3-static
+    SDL3_mixer::SDL3_mixer
     tomlplusplus::tomlplusplus
     MarathonRecompLib
     xxHash::xxhash
@@ -429,6 +484,7 @@ target_link_libraries(MarathonRecomp PRIVATE ffmpeg)
 target_include_directories(MarathonRecomp PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     "${CMAKE_CURRENT_SOURCE_DIR}/api"
+    ${GENERATED_SOURCE_PATH}
     ${MARATHON_RECOMP_THIRDPARTY_INCLUDES}
 )
 
@@ -449,38 +505,50 @@ if (ANDROID)
         "${MARATHON_RECOMP_TOOLS_ROOT}/XenosRecomp/thirdparty/dxc-bin/bin/x64/dxc-linux")
 endif()
 
+set(HLSL_SHADERS_IN_PATH ${CMAKE_CURRENT_SOURCE_DIR}/gpu/shader/hlsl)
+set(MSL_SHADERS_IN_PATH ${CMAKE_CURRENT_SOURCE_DIR}/gpu/shader/msl)
+set(HLSL_SHADERS_OUT_PATH ${GENERATED_SOURCE_PATH}/gpu/shader/hlsl)
+set(MSL_SHADERS_OUT_PATH ${GENERATED_SOURCE_PATH}/gpu/shader/msl)
+file(MAKE_DIRECTORY ${HLSL_SHADERS_OUT_PATH})
+file(MAKE_DIRECTORY ${MSL_SHADERS_OUT_PATH})
+
 function(compile_shader FILE_PATH TARGET_NAME)
-    set(HLSL_FILE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/gpu/shader/hlsl/${FILE_PATH}.hlsl)
-    set(MSL_FILE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/gpu/shader/msl/${FILE_PATH}.metal)
+    set(HLSL_FILE_PATH ${HLSL_SHADERS_IN_PATH}/${FILE_PATH}.hlsl)
+    set(MSL_FILE_PATH ${MSL_SHADERS_IN_PATH}/${FILE_PATH}.metal)
+    set(HLSL_FILE_OUT_PATH ${HLSL_SHADERS_OUT_PATH}/${FILE_PATH}.hlsl)
+    set(MSL_FILE_OUT_PATH ${MSL_SHADERS_OUT_PATH}/${FILE_PATH}.metal)
     cmake_path(GET HLSL_FILE_PATH STEM HLSL_NAME)
     cmake_path(GET MSL_FILE_PATH STEM MSL_NAME)
     if (MARATHON_RECOMP_METAL)
         add_custom_command(
-                OUTPUT ${MSL_FILE_PATH}.ir
-                COMMAND ${XCRUN_TOOL} -sdk macosx metal -o ${MSL_FILE_PATH}.ir -c ${MSL_FILE_PATH} -D__air__ -DMARATHON_RECOMP -frecord-sources -gline-tables-only
+                OUTPUT ${MSL_FILE_OUT_PATH}.ir
+                COMMAND ${XCRUN_TOOL} -sdk macosx metal -o ${MSL_FILE_OUT_PATH}.ir -c ${MSL_FILE_PATH} -D__air__ -DMARATHON_RECOMP -frecord-sources -gline-tables-only
                 DEPENDS ${MSL_FILE_PATH}
         )
         add_custom_command(
-                OUTPUT ${MSL_FILE_PATH}.metallib
-                COMMAND ${XCRUN_TOOL} -sdk macosx metallib -o ${MSL_FILE_PATH}.metallib ${MSL_FILE_PATH}.ir
-                DEPENDS ${MSL_FILE_PATH}.ir
+                OUTPUT ${MSL_FILE_OUT_PATH}.metallib
+                COMMAND ${XCRUN_TOOL} -sdk macosx metallib -o ${MSL_FILE_OUT_PATH}.metallib ${MSL_FILE_OUT_PATH}.ir
+                DEPENDS ${MSL_FILE_OUT_PATH}.ir
         )
-        BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${MSL_FILE_PATH}.metallib" DEST_FILE "${MSL_FILE_PATH}.metallib" ARRAY_NAME "g_${MSL_NAME}_air")
+        BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${MSL_FILE_OUT_PATH}.metallib" DEST_FILE "${MSL_FILE_OUT_PATH}.metallib" ARRAY_NAME "g_${MSL_NAME}_air")
+        set_property(GLOBAL APPEND PROPERTY MARATHON_RECOMP_SHADER_HEADERS "gpu/shader/msl/${FILE_PATH}.metal.metallib.h")
     endif()
     if (MARATHON_RECOMP_D3D12)
         add_custom_command(
-            OUTPUT ${HLSL_FILE_PATH}.dxil.h
-            COMMAND ${DIRECTX_DXC_TOOL} -T ${TARGET_NAME} -HV 2021 -all-resources-bound -Wno-ignored-attributes -DMARATHON_RECOMP -E shaderMain -Fh ${HLSL_FILE_PATH}.dxil.h ${HLSL_FILE_PATH} -Vn g_${HLSL_NAME}_dxil
+            OUTPUT ${HLSL_FILE_OUT_PATH}.dxil.h
+            COMMAND ${DIRECTX_DXC_TOOL} -T ${TARGET_NAME} -HV 2021 -all-resources-bound -Wno-ignored-attributes -DMARATHON_RECOMP -E shaderMain -Fh ${HLSL_FILE_OUT_PATH}.dxil.h ${HLSL_FILE_PATH} -Vn g_${HLSL_NAME}_dxil
             DEPENDS ${HLSL_FILE_PATH}
         )
-        target_sources(MarathonRecomp PRIVATE ${HLSL_FILE_PATH}.dxil.h)
+        target_sources(MarathonRecomp PRIVATE ${HLSL_FILE_OUT_PATH}.dxil.h)
+        set_property(GLOBAL APPEND PROPERTY MARATHON_RECOMP_SHADER_HEADERS "gpu/shader/hlsl/${FILE_PATH}.hlsl.dxil.h")
     endif()
     add_custom_command(
-        OUTPUT ${HLSL_FILE_PATH}.spirv.h
-        COMMAND ${DIRECTX_DXC_TOOL} -T ${TARGET_NAME} -HV 2021 -all-resources-bound -spirv -fvk-use-dx-layout ${ARGN} -DMARATHON_RECOMP -E shaderMain -Fh ${HLSL_FILE_PATH}.spirv.h ${HLSL_FILE_PATH} -Vn g_${HLSL_NAME}_spirv
+        OUTPUT ${HLSL_FILE_OUT_PATH}.spirv.h
+        COMMAND ${DIRECTX_DXC_TOOL} -T ${TARGET_NAME} -HV 2021 -all-resources-bound -spirv -fvk-use-dx-layout ${ARGN} -DMARATHON_RECOMP -E shaderMain -Fh ${HLSL_FILE_OUT_PATH}.spirv.h ${HLSL_FILE_PATH} -Vn g_${HLSL_NAME}_spirv
         DEPENDS ${HLSL_FILE_PATH}
     )
-    target_sources(MarathonRecomp PRIVATE ${HLSL_FILE_PATH}.spirv.h)
+    target_sources(MarathonRecomp PRIVATE ${HLSL_FILE_OUT_PATH}.spirv.h)
+    set_property(GLOBAL APPEND PROPERTY MARATHON_RECOMP_SHADER_HEADERS "gpu/shader/hlsl/${FILE_PATH}.hlsl.spirv.h")
 endfunction()
 
 function(compile_vertex_shader FILE_PATH)
@@ -491,21 +559,14 @@ function(compile_pixel_shader FILE_PATH)
     compile_shader(${FILE_PATH} ps_6_0)
 endfunction()
 
-compile_pixel_shader(blend_color_alpha_ps)
 compile_pixel_shader(conditional_survey_ps)
 compile_vertex_shader(copy_vs)
 compile_pixel_shader(copy_color_ps)
 compile_pixel_shader(copy_depth_ps)
-compile_pixel_shader(csd_filter_ps)
-compile_vertex_shader(csd_no_tex_vs)
-compile_vertex_shader(csd_vs)
+compile_pixel_shader(downsample_ps)
 compile_vertex_shader(enhanced_burnout_blur_vs)
 compile_pixel_shader(enhanced_burnout_blur_ps)
 compile_pixel_shader(movie_ps)
-compile_pixel_shader(gaussian_blur_3x3)
-compile_pixel_shader(gaussian_blur_5x5)
-compile_pixel_shader(gaussian_blur_7x7)
-compile_pixel_shader(gaussian_blur_9x9)
 compile_pixel_shader(gamma_correction_ps)
 compile_pixel_shader(imgui_ps)
 compile_vertex_shader(imgui_vs)
@@ -516,9 +577,16 @@ compile_pixel_shader(resolve_msaa_depth_2x)
 compile_pixel_shader(resolve_msaa_depth_4x)
 compile_pixel_shader(resolve_msaa_depth_8x)
 
+get_property(SHADER_HEADERS GLOBAL PROPERTY MARATHON_RECOMP_SHADER_HEADERS)
+set(SHADER_HEADER_CONTENT "#pragma once\n\n")
+foreach(SHADER_HEADER IN LISTS SHADER_HEADERS)
+    string(APPEND SHADER_HEADER_CONTENT "#include \"${SHADER_HEADER}\"\n")
+endforeach()
+file(CONFIGURE OUTPUT "${GENERATED_SOURCE_PATH}/gpu/shader/shaders.h" CONTENT "${SHADER_HEADER_CONTENT}" @ONLY)
+
 function(generate_aggregate_header INPUT_DIRECTORY OUTPUT_FILE)
     get_filename_component(ABS_OUTPUT_FILE "${OUTPUT_FILE}" ABSOLUTE)
-    file(GLOB_RECURSE HEADER_FILES "${INPUT_DIRECTORY}/*.h")
+    file(GLOB_RECURSE HEADER_FILES "${INPUT_DIRECTORY}/*.h" "${INPUT_DIRECTORY}/*.hpp")
     set(HEADER_CONTENT "#pragma once\n\n")
 
     foreach(HEADER_FILE IN LISTS HEADER_FILES)
@@ -563,6 +631,7 @@ BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/images/com
 BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/images/common/arrow.dds" DEST_FILE "${RESOURCES_OUTPUT_PATH}/images/common/arrow.dds" ARRAY_NAME "g_arrow" COMPRESSION_TYPE "zstd")
 BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/images/common/window.dds" DEST_FILE "${RESOURCES_OUTPUT_PATH}/images/common/window.dds" ARRAY_NAME "g_window" COMPRESSION_TYPE "zstd")
 BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/images/common/select_arrow.dds" DEST_FILE "${RESOURCES_OUTPUT_PATH}/images/common/select_arrow.dds" ARRAY_NAME "g_select_arrow" COMPRESSION_TYPE "zstd")
+BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${PROJECT_SOURCE_DIR}/res/csd_modifiers.json" DEST_FILE "${PROJECT_SOURCE_DIR}/res/csd_modifiers.json" ARRAY_NAME "g_csd_modifiers" COMPRESSION_TYPE "zstd")
 
 ## Installer ##
 BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/images/installer/install_001.dds" DEST_FILE "${RESOURCES_OUTPUT_PATH}/images/installer/install_001.dds" ARRAY_NAME "g_install_001" COMPRESSION_TYPE "zstd")
@@ -575,7 +644,11 @@ BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/images/ins
 BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/images/installer/install_008.dds" DEST_FILE "${RESOURCES_OUTPUT_PATH}/images/installer/install_008.dds" ARRAY_NAME "g_install_008" COMPRESSION_TYPE "zstd")
 
 ## Game Icon ##
-BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/images/game_icon.bmp" DEST_FILE "${RESOURCES_OUTPUT_PATH}/images/game_icon.bmp" ARRAY_NAME "g_game_icon")
+if (APPLE)
+    BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/images/game_icon_mac.png" DEST_FILE "${RESOURCES_OUTPUT_PATH}/images/game_icon_mac.png" ARRAY_NAME "g_game_icon")
+else()
+    BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/images/game_icon.bmp" DEST_FILE "${RESOURCES_OUTPUT_PATH}/images/game_icon.bmp" ARRAY_NAME "g_game_icon")
+endif()
 
 ## Audio ##
 BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/music/installer.ogg" DEST_FILE "${RESOURCES_OUTPUT_PATH}/music/installer.ogg" ARRAY_NAME "g_installer_music")

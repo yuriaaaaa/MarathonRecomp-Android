@@ -1,16 +1,7 @@
 #pragma once
 
 #include <kernel/xdm.h>
-
-// Use pthreads directly on macOS to be able to increase default stack size.
-// Android port: same on Android, where bionic threads get ~1 MiB stacks.
-#if defined(__APPLE__) || defined(__ANDROID__)
-#define USE_PTHREAD 1
-#endif
-
-#ifdef USE_PTHREAD
-#include <pthread.h>
-#endif
+#include <utils/host_thread.h>
 
 #define CURRENT_THREAD_HANDLE uint32_t(-2)
 
@@ -34,21 +25,11 @@ struct GuestThreadHandle : KernelObject
 {
     GuestThreadParams params;
     std::atomic<bool> suspended;
-    #ifdef USE_PTHREAD
-    pthread_t thread{};
-    // A pthread may be joined only once (bionic aborts on a second join, macOS
-    // returns ESRCH). Wait() and the destructor can both join, so serialise.
-    std::mutex joinMutex;
-    bool joined = false;
-    void JoinOnce();
-    #else
-    std::thread thread;
-    #endif
+    HostThread thread;
     // HACK(1)
     std::atomic<bool> isFinished = false;
 
     GuestThreadHandle(const GuestThreadParams& params);
-    ~GuestThreadHandle() override;
 
     uint32_t GetThreadId() const;
 
@@ -62,8 +43,4 @@ struct GuestThread
 
     static uint32_t GetCurrentThreadId();
     static void SetLastError(uint32_t error);
-
-#ifdef _WIN32
-    static void SetThreadName(uint32_t threadId, const char* name);
-#endif
 };

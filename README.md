@@ -1,16 +1,11 @@
 <p align="center">
-    <img src="https://raw.githubusercontent.com/IsaacMarovitz/MarathonRecompResources/refs/heads/main/images/logo/Logo.png" width="512"/>
+    <img src="https://raw.githubusercontent.com/IsaacMarovitz/MarathonRecompResources/refs/heads/main/images/logo/logo_GitHub.png" width="512"/>
 </p>
 
 ---
 
-
 > [!NOTE]
 > **Android fork / AI-assisted development:** This fork is intended to support development and experimentation toward running Marathon Recompiled (Sonic the Hedgehog, 2006) on Android. AI tools are used as development assistants for code analysis, implementation, debugging, and build troubleshooting, with changes reviewed and tested as practical. Android support and build status depend on this fork's current branch and are separate from the upstream project's listed desktop platforms.
-
-
-> [!CAUTION]
-> This recompilation is still under active development and is NOT meant for public use. Support will not be provided until an official release.
 
 Marathon Recompiled is an unofficial PC port of the Xbox 360 version of Sonic the Hedgehog (2006) created through the process of static recompilation. The port offers Windows, Linux, and macOS support.
 
@@ -20,10 +15,73 @@ Marathon Recompiled is an unofficial PC port of the Xbox 360 version of Sonic th
 
 ## Table of Contents
 
+- [Minimum System Requirements](#minimum-system-requirements)
+- [How to Install](#how-to-install)
 - [Known Issues](#known-issues)
 - [FAQ](#faq)
 - [Building](#building)
 - [Credits](#credits)
+
+## Minimum System Requirements
+
+- CPU:
+    - x86: 64-bit CPU with support for the AVX instruction set
+        - Intel: Sandy Bridge (Intel Core 2nd Generation)
+        - AMD: Bulldozer (AMD FX series)
+    - ARM: 64-bit ARMv8 CPU
+- GPU with support for Direct3D 12.0 (Shader Model 6), Vulkan 1.2, or Metal 3:
+    - NVIDIA: GeForce GT 630 (Kepler)
+    - AMD: Radeon HD 7750 (2012, not the RX 7000)
+    - Intel: HD Graphics 510 (Skylake)
+    - Apple: M1
+- Memory:
+    - 8 GB minimum
+- Operating System:
+    - Windows 10 (version 1909)
+    - A modern Linux distro such as Ubuntu 26.04 LTS
+    - macOS 15.0 or newer
+- Storage: 6 GiB required
+
+## How to Install
+
+1) You must have access to the following:
+
+    - For dumping from a real Xbox 360:
+        - Xbox 360 (modifications not necessary)
+        - Xbox 360 Storage Device (either an Xbox 360 hard drive or an external USB storage device)
+        - Xbox 360 Hard Drive Transfer Cable or a compatible SATA to USB adapter (only required for dumping from an Xbox 360 hard drive)
+    - For dumping on your PC:
+        - A disc drive compatible with [OmniDrive](https://github.com/RibShark/OmniDrive)
+    - Sonic the Hedgehog (2006) for Xbox 360
+        - Retail Disc or Digital Copy.
+        - All available DLC are optional.
+
+> [!TIP]
+> If you do not have the Xbox 360 Hard Drive Transfer Cable, please ensure that you purchase the correct revision of it for your console.
+>
+> The latest revision works with both original Xbox 360 and Xbox 360 S|E hard drives, but the first revision only works with original Xbox 360 hard drives.
+>
+> To know which is which, the first revision cable is gray, whereas the latest revision (which supports any Xbox 360 hard drive) is black.
+
+2) **Before proceeding with the installation**, make sure to follow the guide on how to acquire the game files from your Xbox 360.
+
+    - Xbox 360 Hard Drive Dumping Guide
+        - [English](/docs/DUMPING-en.md)
+    - Xbox 360 USB Dumping Guide
+        - [English](/docs/DUMPING-USB-en.md)
+    - OmniDrive Disc Dumping Guide
+        - [English](/docs/DUMPING-OMNIDRIVE-en.md)
+
+3) Download [the latest release](https://github.com/sonicnext-dev/MarathonRecomp/releases/latest) of Marathon Recompiled and extract it to where you'd like the game to be installed.
+
+4) Run the executable and you will be guided through the installation process. You will be asked to provide the files you acquired in the previous step. When presented with options for how to do this:
+
+    - **Add Files** will only allow you to provide **containers or images dumped from an Xbox 360**. These often come in the form of very large files without associated extensions. Don't worry if you're not aware of what's inside of them, the installer will automatically detect what type of content is inside the container.
+
+    - **Add Folder** will only allow you to provide a **directory with the game's raw files** corresponding to the piece of content that is requested. **It will NOT scan your folder for compatible content!**
+
+> [!NOTE]
+> Please note that it is **not possible** to complete the installation if your files have been **modified**. In case of other problems such as black screens or crashes, **do not try to reinstall the game** as it is not possible for the process to result in an invalid installation.
 
 ## Known Issues
 
@@ -31,7 +89,19 @@ Before reporting any issues, check if they are listed [here](https://github.com/
 
 ### Original Game Bugs
 
-Game bugs present on the original hardware are intentionally preserved and will not be fixed apart from a few minor exceptions in [#44](https://github.com/sonicnext-dev/MarathonRecomp/issues/44). Please do not report issues for these bugs and verify that the issue does not occur on original hardware before reporting. Bug reports for issues found in the original game will be rejected. Bugs that only happen in Marathon Recompiled must be accompanied by footage captured on original Xbox 360 hardware showing that the bug does not happen there.
+Game bugs present on the original hardware are intentionally preserved and will not be fixed apart from a few minor visual patches that do not affect gameplay. Please do not report issues for these bugs and verify that the issue does not occur on original hardware before reporting. Bug reports for issues found in the original game will be rejected. Bugs that only happen in Marathon Recompiled must be accompanied by footage captured on original Xbox 360 hardware showing that the bug does not happen there.
+
+Marathon Recompiled contains many patches for original game bugs and other annoyances that can be optionally enabled in the configuration file (see below) or by accessing the debug settings.
+
+<details>
+    <summary>Debug settings access combination</summary>
+
+On the title screen press the following sequence on the D-Pad or arrow keys:
+
+- Up, Down, Left, Right 
+
+A jingle will play, and a new section will reveal itself in the Options menu. 
+</details>
 
 ### File Picker Unavailable on Steam Deck in Game Mode
 
@@ -66,47 +136,47 @@ The installer may display this error for several reasons. Please check the follo
 
 - The installer will only accept **original and unmodified files**. Do not attempt to provide modified files to the installer.
 
-### What are the keyboard bindings?
+### What are the keyboard and mouse bindings?
 
-Pad|Key
--|-
-A (Cross)|S
-B (Circle)|D
-X (Square)|A
-Y (Triangle)|W
-D-Pad - Up|Unbound
-D-Pad - Down|Unbound
-D-Pad - Left|Q
-D-Pad - Right|E
-Start|Return
-Back (Select)|Backspace
-Left Trigger (L2)|1
-Right Trigger (R2)|3
-Left Bumper (L1)|Unbound
-Right Bumper (R1)|Unbound
-Left Stick - Up|Up Arrow
-Left Stick - Down|Down Arrow
-Left Stick - Left|Left Arrow
-Left Stick - Right|Right Arrow
-Right Stick - Up|Unbound
-Right Stick - Down|Unbound
-Right Stick - Left|Unbound
-Right Stick - Right|Unbound
+Gamepad               | Keyboard        | Mouse
+----------------------|-----------------|------------------
+**A**                 | **Space**       |
+**B**                 | **Escape**      |
+**X**                 | **Left Shift**  | **Left Click**
+**Y**                 | **E**           |
+**D-Pad Up**          | **Up Arrow**    | **Wheel Up**
+**D-Pad Down**        | **Down Arrow**  | **Wheel Down**
+**D-Pad Left**        | **Left Arrow**  | **X1**
+**D-Pad Right**       | **Right Arrow** | **X2**
+**Start**             | **Return**      |
+**Back**              | **Backspace**   |
+**Left Trigger**      | **Q**           | **Middle Click**
+**Right Trigger**     | **F**           | **Right Click**
+**Left Shoulder**     |                 |
+**Right Shoulder**    |                 |
+**Left Stick Click**  |                 |
+**Left Stick Up**     | **W**           |
+**Left Stick Down**   | **S**           |
+**Left Stick Left**   | **A**           |
+**Left Stick Right**  | **D**           |
+**Right Stick Click** |                 |
+**Right Stick Up**    |                 |
+**Right Stick Down**  |                 |
+**Right Stick Left**  |                 |
+**Right Stick Right** |                 |
 
 ---
 
-You can change the keyboard bindings by editing `config.toml` located in the [configuration directory](#where-is-the-save-data-and-configuration-file-stored), although using a controller is highly recommended until Action Remapping is added in a future update.
+You can change the keyboard bindings by editing `config.toml` located in the [configuration directory](#where-is-the-save-data-and-configuration-file-stored), although using a controller is encouraged until Action Remapping is added in a future update.
 
-Refer to the left column of [this enum template](https://github.com/sonicnext-dev/MarathonRecomp/blob/main/MarathonRecomp/user/config.cpp#L40) for a list of valid keys.
-
-*The default keyboard layout is based on Devil's Details' keyboard layout for Sonic Generations (2011)*.
+Refer to the left column of [this enum template](https://github.com/sonicnext-dev/MarathonRecomp/blob/main/MarathonRecomp/user/config.cpp#L48-L285) for a list of valid keys, and [this one](https://github.com/sonicnext-dev/MarathonRecomp/blob/main/MarathonRecomp/user/config.cpp#L287-L296) for a list of valid mouse buttons.
 
 ### Where is the save data and configuration file stored?
 
 The save data and configuration files are stored at the following locations:
 
 - Windows: `%APPDATA%\MarathonRecomp\`
-- Linux: `~/.config/MarathonRecomp/`
+- Linux: `$XDG_CONFIG_HOME/MarathonRecomp/`. For the Flatpak version, this is: `~/.var/app/io.github.sonicnext_dev.marathonrecomp/config/MarathonRecomp/`
 - macOS: `~/Library/Application Support/MarathonRecomp/`
 
 You will find the save data under the `save` folder. The configuration file is named `config.toml`.

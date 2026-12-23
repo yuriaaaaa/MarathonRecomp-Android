@@ -2,13 +2,13 @@
 
 #include <Marathon.inl>
 #include <Chao/CSD/Core/csdBase.h>
+#include <Chao/CSD/Manager/csdmMotionPalette.h>
 #include <Chao/CSD/Manager/csdmResourceBase.h>
 #include <Chao/CSD/Manager/csdmSceneObserver.h>
 #include <Chao/CSD/Manager/csdmSubjectBase.h>
 
 namespace Chao::CSD
 {
-    class CScene;
     class CNode;
 
     struct Cast
@@ -53,7 +53,7 @@ namespace Chao::CSD
         MARATHON_INSERT_PADDING(4);
         be<uint32_t> CastCount;
         MARATHON_INSERT_PADDING(4);
-        xpointer<CastIndex> pCastIndices;
+        xpointer<CastIndex> pCastIndexes;
         MARATHON_INSERT_PADDING(4);
         be<uint32_t> AnimationCount;
         MARATHON_INSERT_PADDING(4);
@@ -87,13 +87,13 @@ namespace Chao::CSD
         MARATHON_INSERT_PADDING(4);
         xpointer<xpointer<Scene>> pScenes;
         MARATHON_INSERT_PADDING(4);
-        xpointer<SceneIndex> pSceneIndices;
+        xpointer<SceneIndex> pSceneIndexes;
         MARATHON_INSERT_PADDING(4);
         be<uint32_t> SceneNodeCount;
         MARATHON_INSERT_PADDING(4);
         xpointer<SceneNode> pSceneNodes;
         MARATHON_INSERT_PADDING(4);
-        xpointer<SceneNodeIndex> pSceneNodeIndices;
+        xpointer<SceneNodeIndex> pSceneNodeIndexes;
     };
 
     enum MotionRepeatType : uint32_t
@@ -104,20 +104,39 @@ namespace Chao::CSD
         MotionRepeatType_PlayThenDestroy
     };
 
+    class CSceneMotionRepeat : public CSceneObserver
+    {
+    public:
+        be<MotionRepeatType> m_EndRepeatType;
+        be<MotionRepeatType> m_StartRepeatType;
+    };
+
     class CScene : public CResourceBase<Scene>, SubjectBase<CSceneObserver, CScene>, CBase
     {
     public:
-        MARATHON_INSERT_PADDING(0x60);
+        struct NodeCastSearch
+        {
+            be<int> GroupIndex;
+            be<int> CastIndex;
+        };
+
+        MARATHON_INSERT_PADDING(0x54);
+        xpointer<CMotionPalette> m_pMotionPalette;
         be<float> m_PrevMotionFrame;
         be<float> m_MotionFrame;
         be<float> m_MotionSpeed;
         be<float> m_MotionStartFrame;
         be<float> m_MotionEndFrame;
-        MARATHON_INSERT_PADDING(0x0C);
-        be<uint32_t> m_MotionDisableFlag;
-        MARATHON_INSERT_PADDING(0x10);
-        be<MotionRepeatType> m_MotionRepeatType;
-        MARATHON_INSERT_PADDING(0x2C);
+        MARATHON_INSERT_PADDING(0x08);
+        be<uint32_t> m_Field90;
+        CSceneMotionRepeat m_MotionRepeat;
+        be<int> m_MotionIndex;
+        be<float> m_SortOrder;
+        stdx::map<NodeCastSearch, xpointer<RCObject<CNode>>> m_ActiveNodes;
+        xpointer<const char> m_pName;
+        MARATHON_INSERT_PADDING(0x04);
+        xpointer<CProject> m_pProject;
+        MARATHON_INSERT_PADDING(0x04);
     };
 
     MARATHON_ASSERT_OFFSETOF(CastLink, ChildCastIndex, 0x00);
@@ -136,7 +155,7 @@ namespace Chao::CSD
     MARATHON_ASSERT_OFFSETOF(Scene, CastNodeCount, 0x30);
     MARATHON_ASSERT_OFFSETOF(Scene, pCastNodes, 0x38);
     MARATHON_ASSERT_OFFSETOF(Scene, CastCount, 0x40);
-    MARATHON_ASSERT_OFFSETOF(Scene, pCastIndices, 0x48);
+    MARATHON_ASSERT_OFFSETOF(Scene, pCastIndexes, 0x48);
     MARATHON_ASSERT_OFFSETOF(Scene, AnimationCount, 0x50);
     MARATHON_ASSERT_OFFSETOF(Scene, pAnimationKeyFrameDataList, 0x58);
     MARATHON_ASSERT_OFFSETOF(Scene, pAnimationDictionary, 0x60);
@@ -151,16 +170,27 @@ namespace Chao::CSD
 
     MARATHON_ASSERT_OFFSETOF(SceneNode, SceneCount, 0x00);
     MARATHON_ASSERT_OFFSETOF(SceneNode, pScenes, 0x08);
-    MARATHON_ASSERT_OFFSETOF(SceneNode, pSceneIndices, 0x10);
+    MARATHON_ASSERT_OFFSETOF(SceneNode, pSceneIndexes, 0x10);
     MARATHON_ASSERT_OFFSETOF(SceneNode, SceneNodeCount, 0x18);
     MARATHON_ASSERT_OFFSETOF(SceneNode, pSceneNodes, 0x20);
-    MARATHON_ASSERT_OFFSETOF(SceneNode, pSceneNodeIndices, 0x28);
+    MARATHON_ASSERT_OFFSETOF(SceneNode, pSceneNodeIndexes, 0x28);
 
-    MARATHON_ASSERT_OFFSETOF(CScene, m_PrevMotionFrame, 0x7C);
-    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionFrame, 0x80);
-    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionSpeed, 0x84);
-    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionStartFrame, 0x88);
-    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionEndFrame, 0x8C);
-    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionDisableFlag, 0x9C);
-    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionRepeatType, 0xB0);
+    MARATHON_ASSERT_OFFSETOF(CSceneMotionRepeat, m_EndRepeatType, 0x14);
+    MARATHON_ASSERT_OFFSETOF(CSceneMotionRepeat, m_StartRepeatType, 0x18);
+    MARATHON_ASSERT_SIZEOF(CSceneMotionRepeat, 0x1C);
+
+    MARATHON_ASSERT_OFFSETOF(CScene, m_pMotionPalette, 0x70);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_PrevMotionFrame, 0x74);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionFrame, 0x78);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionSpeed, 0x7C);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionStartFrame, 0x80);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionEndFrame, 0x84);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_Field90, 0x90);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionRepeat, 0x94);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_MotionIndex, 0xB0);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_SortOrder, 0xB4);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_ActiveNodes, 0xB8);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_pName, 0xC4);
+    MARATHON_ASSERT_OFFSETOF(CScene, m_pProject, 0xCC);
+    MARATHON_ASSERT_SIZEOF(CScene, 0xD4);
 }

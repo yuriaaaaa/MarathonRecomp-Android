@@ -28,12 +28,12 @@ bool AudioPatches::CanAttenuate()
 
 void AudioPatches::Update(float deltaTime)
 {
-    auto pAudioEngine = Sonicteam::AudioEngineXenon::GetInstance();
+    const auto pAudioEngine = Sonicteam::AudioEngineXenon::GetInstance();
 
     if (!pAudioEngine)
         return;
 
-    const float musicVolume = Config::MusicVolume * Config::MasterVolume;
+    const float musicVolume = Config::MusicVolume;
 
     if (Config::MusicAttenuation && CanAttenuate())
     {
@@ -53,34 +53,7 @@ void AudioPatches::Update(float deltaTime)
         pAudioEngine->m_MusicVolume = musicVolume;
     }
 
-    pAudioEngine->m_EffectsVolume = Config::EffectsVolume * Config::MasterVolume;
-}
-
-// Update function for CRI cues.
-// This hook fixes jingles fading the BGM back in prematurely.
-PPC_FUNC_IMPL(__imp__sub_8260F168);
-PPC_FUNC(sub_8260F168)
-{
-    struct CueParams
-    {
-        be<float> Duration;
-        be<float> FrameTime;
-        be<float> Field08;
-        be<float> Field0C;
-        be<float> MusicVolume;
-        bool Field14;
-    };
-
-    auto pParams = (CueParams*)(base + ctx.r3.u32);
-
-    pParams->FrameTime = App::s_deltaTime;
-
-    __imp__sub_8260F168(ctx, base);
-}
-
-void CriCueUpdateDeltaTimeFix(PPCRegister& deltaTime)
-{
-    deltaTime.f64 = App::s_deltaTime;
+    pAudioEngine->m_EffectsVolume = Config::EffectsVolume;
 }
 
 void PowerUpJingleDurationFix(PPCRegister& duration)
@@ -107,4 +80,115 @@ void CsbSbkLang(PPCRegister& r8)
 void MovieVoiceLang(PPCRegister& r19)
 {
     r19.u32 = Config::VoiceLanguage == EVoiceLanguage::Japanese ? 0x80000000 : 0x40000000;
+}
+
+// OpenSound callback
+PPC_FUNC_IMPL(__imp__sub_8219DD88);
+PPC_FUNC(sub_8219DD88)
+{
+    if (!Config::FixWaterSliderSound && Config::GetPreferredControllerIcons() != EControllerIcons::PlayStation)
+    {
+        __imp__sub_8219DD88(ctx, base);
+        return;
+    }
+
+    const auto L = reinterpret_cast<lua50::lua_State*>(base + ctx.r3.u32);
+    const auto pPlayer = reinterpret_cast<xpointer<Sonicteam::Player::Object>*>(lua50::lua_topointer(L, 1))->get();
+    const auto moduleType = static_cast<Sonicteam::Player::Sound::Module>(lua50::lua_tonumber(L, 2));
+    const auto pSoundBankName = lua50::lua_tostring(L, 3);
+
+    __imp__sub_8219DD88(ctx, base);
+
+    const auto pSound = pPlayer->FindPlugIn<Sonicteam::Player::Sound::Standard>("sound");
+
+    if (!pSound)
+        return;
+
+    if (Config::FixWaterSliderSound)
+    {
+        // Skip modules that don't inherit Sonicteam::Player::Sound::Standard.
+        if (moduleType != Sonicteam::Player::Sound::Module_SnowBoard &&
+            moduleType != Sonicteam::Player::Sound::Module_Fast)
+        {
+            const auto soundBankId = pSound->m_spAudioPlayer->FindSoundBank("player_common");
+
+            if (soundBankId != -1)
+            {
+                const auto seaspray = pSound->m_spAudioPlayer->FindSound(soundBankId, "seaspray");
+
+                if (seaspray.ID != -1)
+                {
+                    const auto& rCommonSounds = *Sonicteam::Globals::ms_pCommonSounds;
+
+                    int i{};
+                    bool found{};
+
+                    // Find "seaspray " index.
+                    // We cant search for it in the class array, as it's -1.
+                    // The index *should* be a fixed position, but just being safe.
+                    for (; i < rCommonSounds.Capacity(); i++)
+                    {
+                        if (strcmp(rCommonSounds[i].pSoundName.get(), "seaspray ") == 0)
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+
+                    if (found && i < pSound->m_CommonSounds.Capacity())
+                        pSound->m_CommonSounds[i].ID = seaspray.ID;
+                }
+            }
+        }
+    }
+
+    if (strcmp(pSoundBankName, "player_super3") == 0)
+    {
+        const auto redirectSound = [&](Sonicteam::Player::Sound::Base* in_pBase, auto& in_rSounds, const char* in_src, const char* in_dst)
+        {
+            const auto soundBankId = in_pBase->m_spAudioPlayer->FindSoundBank(pSoundBankName);
+
+            if (soundBankId == -1)
+                return;
+
+            const auto srcSound = in_pBase->m_spAudioPlayer->FindSound(soundBankId, in_src);
+            const auto dstSound = in_pBase->m_spAudioPlayer->FindSound(soundBankId, in_dst);
+
+            if (srcSound.ID == -1 || dstSound.ID == -1)
+                return;
+
+            for (auto& rSound : in_rSounds)
+            {
+                if (rSound.SoundID == srcSound.SoundID)
+                    rSound.SoundID = dstSound.SoundID;
+            }
+        };
+
+        switch (moduleType)
+        {
+            case Sonicteam::Player::Sound::Module_SuperSonic:
+            {
+                const auto pSuperSonicSound = static_cast<Sonicteam::Player::Sound::SuperSonic*>(pSound);
+                redirectSound(pSuperSonicSound, pSuperSonicSound->m_PlayerSounds, "change_request_shadow_360", "change_request_shadow_ps3");
+                break;
+            }
+
+            case Sonicteam::Player::Sound::Module_SuperShadow:
+            {
+                const auto pSuperShadowSound = static_cast<Sonicteam::Player::Sound::SuperShadow*>(pSound);
+                redirectSound(pSuperShadowSound, pSuperShadowSound->m_PlayerSounds, "change_request_silver_360", "change_request_silver_ps3");
+                break;
+            }
+
+            case Sonicteam::Player::Sound::Module_SuperSilver:
+            {
+                const auto pSuperSilverSound = static_cast<Sonicteam::Player::Sound::SuperSilver*>(pSound);
+                redirectSound(pSuperSilverSound, pSuperSilverSound->m_PlayerSounds, "change_request_sonic_360", "change_request_sonic_ps3");
+                break;
+            }
+
+            default:
+                break;
+        }
+    }
 }

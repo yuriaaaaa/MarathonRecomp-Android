@@ -6,9 +6,10 @@
 #include <windows.h>
 #include <ShlObj_core.h>
 #include <wrl/client.h>
+#include <ntstatus.h>
 
 using Microsoft::WRL::ComPtr;
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__APPLE__)
 #include <unistd.h>
 #include <pwd.h>
 #endif
@@ -38,12 +39,12 @@ using Microsoft::WRL::ComPtr;
 #include <zstd.h>
 #include <stb_image.h>
 #include <blockingconcurrentqueue.h>
-#include <SDL.h>
-#include <SDL_mixer.h>
+#include <SDL3/SDL.h>
+#include <SDL3_mixer/SDL_mixer.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <implot.h>
-#include <backends/imgui_impl_sdl2.h>
+#include <backends/imgui_impl_sdl3.h>
 #include <o1heap.h>
 #include <cstddef>
 #include <smolv.h>

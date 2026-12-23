@@ -10,20 +10,27 @@ namespace Sonicteam::SoX
     public:
         struct Vftable
         {
-            be<uint32_t> fpDestroy;
+            be<uint32_t> fpDtor;
             be<uint32_t> fpProcessMessage;
         };
 
         xpointer<Vftable> m_pVftable;
 
-        void* Destroy(uint8_t flags = 1)
+        void* Destroy(uint8_t in_flags = 1)
         {
-            return GuestToHostFunction<void*>(m_pVftable->fpDestroy, this, flags);
+            return GuestToHostFunction<void*>(m_pVftable->fpDtor, this, in_flags);
         }
 
-        bool ProcessMessage(IMessage* pMessage)
+        bool ProcessMessage(IMessage* in_pMessage)
         {
-            return GuestToHostFunction<bool>(m_pVftable->fpProcessMessage, this, pMessage);
+            return GuestToHostFunction<bool>(m_pVftable->fpProcessMessage, this, in_pMessage);
+        }
+
+        template <typename T, typename... TArgs>
+        bool ProcessMessage(TArgs&&... in_args)
+        {
+            guest_stack_var<T> msg(std::forward<TArgs>(in_args)...);
+            return ProcessMessage(msg);
         }
     };
 

@@ -1,13 +1,10 @@
-#include <cstdio>
-#include <stdafx.h>
 #include "guest_thread.h"
-
-#ifdef __ANDROID__
-#include <sys/resource.h>
-#endif
+#include <stdafx.h>
+#include <api/Marathon.h>
+#include <fmt/format.h>
 #include <kernel/memory.h>
-#include <kernel/heap.h>
 #include <kernel/function.h>
+#include <os/logger.h>
 #include "ppc_context.h"
 
 constexpr size_t PCR_SIZE = 0xAB0;
@@ -22,8 +19,7 @@ GuestThreadContext::GuestThreadContext(uint32_t cpuNumber)
 {
     assert(thread == nullptr);
 
-    thread = (uint8_t*)g_userHeap.Alloc(TOTAL_SIZE);
-    // printf("TOTAL_SIZE: %x %x %d\n", thread, TOTAL_SIZE, TOTAL_SIZE);
+    thread = (uint8_t*)g_memory.AllocPhysical(TOTAL_SIZE);
     memset(thread, 0, TOTAL_SIZE);
 
     *(uint32_t*)thread = ByteSwap(g_memory.MapVirtual(thread + PCR_SIZE)); // tls pointer
@@ -43,87 +39,31 @@ GuestThreadContext::GuestThreadContext(uint32_t cpuNumber)
 
 GuestThreadContext::~GuestThreadContext()
 {
-    g_userHeap.Free(thread);
+    g_memory.FreePhysical(thread);
 }
 
-#ifdef USE_PTHREAD
-static size_t GetStackSize()
+static std::string GetGuestThreadName(const GuestThreadParams& params)
 {
-    // Cache as this should not change.
-    static size_t stackSize = 0;
-    if (stackSize == 0)
-    {
-        // 8 MiB is a typical default.
-        constexpr auto defaultSize = 8 * 1024 * 1024;
-        struct rlimit lim;
-        const auto ret = getrlimit(RLIMIT_STACK, &lim);
-        if (ret == 0 && lim.rlim_cur < defaultSize)
-        {
-            // Use what the system allows.
-            stackSize = lim.rlim_cur;
-        }
-        else
-        {
-            stackSize = defaultSize;
-        }
+    // Sonicteam::SoX::Thread::ThreadProc
+    if (params.function == 0x825866A8) {
+        return static_cast<Sonicteam::SoX::Thread*>(g_memory.Translate(params.value))->m_pName.get();
     }
-    return stackSize;
+    return fmt::format("Guest Thread (0x{:x})", params.function);
 }
 
-static void* GuestThreadFunc(void* arg)
+static void GuestThreadFunc(void* data)
 {
-    GuestThreadHandle* hThread = (GuestThreadHandle*)arg;
-#else
-static void* GuestThreadFunc(GuestThreadHandle* hThread)
-{
-#endif
+    auto* hThread = static_cast<GuestThreadHandle*>(data);
     hThread->suspended.wait(true);
     GuestThread::Start(hThread->params);
     // HACK(1)
     hThread->isFinished = true;
-    return nullptr;
 }
 
 GuestThreadHandle::GuestThreadHandle(const GuestThreadParams& params)
-    : params(params), suspended((params.flags & 0x1) != 0)
-#ifdef USE_PTHREAD
+    : params(params), suspended((params.flags & 0x1) != 0),
+      thread(GetGuestThreadName(params), GuestThreadFunc, this)
 {
-    pthread_attr_t attr;
-    pthread_attr_init(&attr);
-    pthread_attr_setstacksize(&attr, GetStackSize());
-    const auto ret = pthread_create(&thread, &attr, GuestThreadFunc, this);
-    pthread_attr_destroy(&attr);
-    if (ret != 0) {
-        fprintf(stderr, "pthread_create failed with error code 0x%X.\n", ret);
-        joined = true; // Nothing to join.
-        return;
-    }
-}
-
-void GuestThreadHandle::JoinOnce()
-{
-    // Concurrent waiters block on the mutex until the first join returns.
-    std::lock_guard lock(joinMutex);
-    if (!joined)
-    {
-        pthread_join(thread, nullptr);
-        joined = true;
-    }
-}
-#else
-, thread(GuestThreadFunc, this)
-{
-}
-#endif
-
-GuestThreadHandle::~GuestThreadHandle()
-{
-#ifdef USE_PTHREAD
-    JoinOnce();
-#else
-    if (thread.joinable())
-        thread.join();
-#endif
 }
 
 template <typename ThreadType>
@@ -137,46 +77,27 @@ static uint32_t CalcThreadId(const ThreadType& id)
 
 uint32_t GuestThreadHandle::GetThreadId() const
 {
-#ifdef USE_PTHREAD
-    return CalcThreadId(thread);
-#else
-    return CalcThreadId(thread.get_id());
-#endif
+    return CalcThreadId(thread.GetID());
 }
 
 uint32_t GuestThreadHandle::Wait(uint32_t timeout)
 {
     if (timeout == INFINITE || isFinished.load()) // HACK(1): isFinished
     {
-#ifdef USE_PTHREAD
-        JoinOnce();
-#else
-        if (thread.joinable())
-            thread.join();
-#endif
-
+        thread.Join();
         return STATUS_WAIT_0;
     }
     else if (timeout == 0)
     {
-#ifdef USE_PTHREAD
-        // Same as the std::thread path: a running thread is not signalled yet.
-        std::lock_guard lock(joinMutex);
-        if (!joined)
+        if (thread.IsAlive())
             return STATUS_TIMEOUT;
-#else
-        if (thread.joinable())
-            return STATUS_TIMEOUT;
-#endif
 
         return STATUS_WAIT_0;
     }
     else
     {
-#ifdef USE_PTHREAD
-        // Poll like the std::thread path instead of blocking past the timeout.
         auto start = std::chrono::steady_clock::now();
-        while (!isFinished.load())
+        while (thread.IsAlive())
         {
             auto elapsed = std::chrono::steady_clock::now() - start;
             if (std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count() >= timeout)
@@ -184,19 +105,6 @@ uint32_t GuestThreadHandle::Wait(uint32_t timeout)
 
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
-
-        JoinOnce();
-#else
-        auto start = std::chrono::steady_clock::now();
-        while (thread.joinable())
-        {
-            auto elapsed = std::chrono::steady_clock::now() - start;
-            if (std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count() >= timeout)
-                return STATUS_TIMEOUT;
-
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-#endif
 
         return STATUS_WAIT_0;
     }
@@ -229,11 +137,7 @@ GuestThreadHandle* GuestThread::Start(const GuestThreadParams& params, uint32_t*
 
 uint32_t GuestThread::GetCurrentThreadId()
 {
-#ifdef USE_PTHREAD
-    return CalcThreadId(pthread_self());
-#else
-    return CalcThreadId(std::this_thread::get_id());
-#endif
+    return CalcThreadId(HostThread::GetCurrentID());
 }
 
 void GuestThread::SetLastError(uint32_t error)
@@ -249,60 +153,9 @@ void GuestThread::SetLastError(uint32_t error)
     *(uint32_t*)(thread + TEB_OFFSET + 0x160) = ByteSwap(error);
 }
 
-#ifdef _WIN32
-void GuestThread::SetThreadName(uint32_t threadId, const char* name)
-{
-#pragma pack(push,8)
-    const DWORD MS_VC_EXCEPTION = 0x406D1388;
-
-    typedef struct tagTHREADNAME_INFO
-    {
-        DWORD dwType; // Must be 0x1000.
-        LPCSTR szName; // Pointer to name (in user addr space).
-        DWORD dwThreadID; // Thread ID (-1=caller thread).
-        DWORD dwFlags; // Reserved for future use, must be zero.
-    } THREADNAME_INFO;
-#pragma pack(pop)
-
-    THREADNAME_INFO info;
-    info.dwType = 0x1000;
-    info.szName = name;
-    info.dwThreadID = threadId;
-    info.dwFlags = 0;
-
-    __try
-    {
-        RaiseException(MS_VC_EXCEPTION, 0, sizeof(info) / sizeof(ULONG_PTR), (ULONG_PTR*)&info);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-    }
-}
-#endif
-
-void SetThreadNameImpl(uint32_t a1, uint32_t threadId, uint32_t* name)
-{
-#ifdef _WIN32
-    GuestThread::SetThreadName(threadId, (const char*)g_memory.Translate(ByteSwap(*name)));
-#endif
-}
-
-int GetThreadPriorityImpl(GuestThreadHandle* hThread)
-{
-#ifdef _WIN32
-    return GetThreadPriority(hThread == GetKernelObject(CURRENT_THREAD_HANDLE) ? GetCurrentThread() : hThread->thread.native_handle());
-#else 
-    return 0;
-#endif
-}
-
-uint32_t SetThreadIdealProcessorImpl(GuestThreadHandle* hThread, uint32_t dwIdealProcessor)
+uint32_t XSetThreadProcessor(GuestThreadHandle* hThread, uint32_t dwIdealProcessor)
 {
     return 0;
 }
 
-// GUEST_FUNCTION_HOOK(sub_82DFA2E8, SetThreadNameImpl);
-// GUEST_FUNCTION_HOOK(sub_82BD57A8, GetThreadPriorityImpl);
-GUEST_FUNCTION_HOOK(sub_82537F80, SetThreadIdealProcessorImpl);
-
-// GUEST_FUNCTION_STUB(sub_82BD58F8); // Some function that updates the TEB, don't really care since the field is not set
+GUEST_FUNCTION_HOOK(sub_82537F80, XSetThreadProcessor);

@@ -26,7 +26,7 @@ disc.
 - A few GB of free disk space. The native game library is the slow part: it took about 15 minutes
   on a 2-core machine.
 
-Third-party sources are fetched at pinned versions during the build: FFmpeg n7.1.1 (with the
+Third-party sources are fetched at pinned versions during the build: FFmpeg n8.1.2 (with the
 xmaframes decoder patch from `thirdparty/ffmpeg-core`), FreeType 2.13.3, xz 5.6.4, libarchive 3.8.1,
 libadrenotools 8fae8ce, the Sonic '06 Mod Manager patch set (Knuxfan24, commit 52ac810) and unlub
 (from Sonic '06 Mod Manager, commit 2ee1203). Gradle 8.9 comes through the wrapper.
@@ -68,10 +68,12 @@ first (your game data, saves and mods in `Internal storage/MarathonRecomp` stay)
 
 1. Initialises the submodules and applies `patches/plume-android.patch` to `thirdparty/plume`
    (Android surface diagnostics and the custom Vulkan driver loader).
-2. Builds the host tools (`host/CMakeLists.txt`): XenonRecomp, XenosRecomp, u8extract, file_to_c.
-3. Recompiles `default.xex` into `MarathonRecompLib/ppc/` and the shader archives into
-   `MarathonRecompLib/shader/shader_cache.cpp` (SPIR-V). Both folders are git-ignored.
-4. Builds FFmpeg (XMA audio only), FreeType, libarchive + xz (for `modarchive/`, the mod archive
+2. Builds the host tools (`host/CMakeLists.txt`): XenonRecomp, XenosRecomp, u8extract, xexshaderextract,
+   file_to_c.
+3. Recompiles `default.xex` into `build/generated/ppc/` and the shader archives (plus the movie
+   shaders inside `default.xex`) into `build/generated/shader/shader_cache.cpp` (SPIR-V). `build/`
+   is git-ignored.
+4. Builds FFmpeg (XMA audio and the WMV movies only), FreeType, libarchive + xz (for `modarchive/`, the mod archive
    extractor) and libadrenotools (custom Turnip drivers) with the NDK.
 5. Builds `libmain.so` from the repository's CMake project with the NDK (API 29) and strips it.
 6. Copies the Mod Manager patch set into the app's assets and unlub into `android-app/app/libs`,
@@ -93,7 +95,7 @@ Logs are written to `Internal storage/MarathonRecomp/logs/`.
 | Path | What it is |
 | --- | --- |
 | `build.sh` | The whole build |
-| `android-app/` | Launcher and game activity (Java, no AndroidX), SDL2's Java layer, Gradle project |
+| `android-app/` | Launcher and game activity (Java, no AndroidX), SDL3's Java layer, Gradle project |
 | `host/` | Host CMake project for the code-generation tools; `host/xexinfo` is an optional XEX inspection tool |
 | `modarchive/` | `libmodarchive.so`, the libarchive-based extractor for downloaded mods |
 | `patches/` | `plume-android.patch` and `ffmpeg-xmaframes.patch` |

@@ -103,5 +103,13 @@ nfdresult_t NFD_PathSet_GetPathN(const nfdpathset_t* pathSet, nfdpathsetsize_t i
 void NFD_PathSet_FreePathN(const nfdnchar_t* filePath) { free(const_cast<nfdnchar_t*>(filePath)); }
 void NFD_PathSet_Free(const nfdpathset_t* pathSet) { delete static_cast<const PathSet*>(pathSet); }
 void NFD_FreePathN(nfdnchar_t* filePath) { free(filePath); }
+void NFD_FreePathU8(nfdu8char_t* filePath) { free(filePath); }
+
+// Only the HUD layout debug window saves files, which the Android build has no use for.
+nfdresult_t NFD_SaveDialogU8_With_Impl(nfdversion_t, nfdu8char_t**, const nfdsavedialogu8args_t*)
+{
+    g_error = "Saving through a file dialog isn't supported on Android.";
+    return NFD_ERROR;
+}
 
 }

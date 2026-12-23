@@ -1,8 +1,11 @@
 #include "imgui_utils.h"
 #include <gpu/imgui/imgui_snapshot.h>
+#include <hid/peripheral/keyboard.h>
+#include <hid/peripheral/mouse.h>
 #include <hid/hid.h>
 #include <patches/aspect_ratio_patches.h>
 #include <ui/black_bar.h>
+#include <user/config.h>
 #include <app.h>
 #include <decompressor.h>
 #include <version.h>
@@ -17,8 +20,10 @@
 #include <res/images/common/main_menu8.dds.h>
 #include <res/images/common/arrow.dds.h>
 
+static bool g_initFonts{};
 ImFont* g_pFntRodin;
 ImFont* g_pFntNewRodin;
+ImFont* g_pFntArialUni;
 
 float g_fntRodinSize{};
 
@@ -34,9 +39,6 @@ std::unique_ptr<GuestTexture> g_upTexArrow;
 
 void InitImGuiUtils()
 {
-    g_pFntRodin = ImFontAtlasSnapshot::GetFont("FOT-RodinPro-DB.otf");
-    g_pFntNewRodin = ImFontAtlasSnapshot::GetFont("FOT-NewRodinPro-UB.otf");
-
     g_upTexButtonWindow = LOAD_ZSTD_TEXTURE(g_button_window);
     g_upTexController = LOAD_ZSTD_TEXTURE(g_controller);
     g_upTexKbm = LOAD_ZSTD_TEXTURE(g_kbm);
@@ -50,6 +52,14 @@ void InitImGuiUtils()
 
 void UpdateImGuiUtils()
 {
+    if (!g_initFonts)
+    {
+        g_pFntRodin = ImFontAtlasSnapshot::GetFont(ImFontType::Rodin);
+        g_pFntNewRodin = ImFontAtlasSnapshot::GetFont(ImFontType::NewRodin);
+        g_pFntArialUni = ImFontAtlasSnapshot::GetFont(ImFontType::Arial);
+        g_initFonts = true;
+    }
+
     g_fntRodinSize = Scale(Config::Language == ELanguage::Japanese ? 28 : 27, true);
 }
 
@@ -89,7 +99,7 @@ void ResetGradient()
 
 void SetShaderModifier(uint32_t shaderModifier)
 {
-    if (shaderModifier == IMGUI_SHADER_MODIFIER_LOW_QUALITY_TEXT && Config::DisableLowResolutionFontOnCustomUI)
+    if (shaderModifier == IMGUI_SHADER_MODIFIER_LOW_QUALITY_TEXT && Config::DisableLowResolutionFont)
         shaderModifier = IMGUI_SHADER_MODIFIER_NONE;
 
     auto callbackData = AddImGuiCallback(ImGuiCallback::SetShaderModifier);
@@ -731,8 +741,6 @@ void DrawVersionString(const ImU32 colour)
     if (g_aspectRatio < NARROW_ASPECT_RATIO)
         textY -= g_vertCentre;
 
-    // TODO: remove this line after v1 release.
-    drawList->AddText(g_pFntNewRodin, fontSize, { textMarginX, textY }, colour, "WORK IN PROGRESS");
     drawList->AddText(g_pFntNewRodin, fontSize, { res.x - textSize.x - textMarginX, textY }, colour, g_versionString);
 }
 
@@ -1099,7 +1107,7 @@ ImVec2 MeasureInterpolatedText(const ImFont* pFont, float fontSize, const char* 
             if (!parsedSingleNoTokens.size())
                 continue;
 
-            const auto variableMapSingle = MapTextVariables(parsedSingleNoTokens[0].data());
+            const auto variableMapSingle = Sonicteam::TextCard::MapVariables(parsedSingleNoTokens[0].data());
 
             if (!variableMapSingle.size())
                 continue;
@@ -1180,7 +1188,7 @@ void DrawInterpolatedText(const ImFont* pFont, float fontSize, const ImVec2& pos
             if (!parsedSingleNoTokens.size())
                 continue;
 
-            const auto variableMapSingle = MapTextVariables(parsedSingleNoTokens[0].data());
+            const auto variableMapSingle = Sonicteam::TextCard::MapVariables(parsedSingleNoTokens[0].data());
         
             if (!variableMapSingle.size())
                 continue;
@@ -1244,27 +1252,33 @@ ImGuiTextInterpData GetHidInterpTextData()
     auto buttonTextureWidth = uint16_t(256);
     auto buttonTextureHeight = uint16_t(128);
 
-    auto buttonCrops = Config::IsControllerIconsPS3() 
+    auto buttonCrops = Config::GetPreferredControllerIcons() == EControllerIcons::PlayStation
         ? &g_buttonCropsPS3
         : &g_buttonCropsXenon;
 
-    if (!App::s_isInit)
+    if (!AppMarathonRecomp::GetInstance())
     {
-        if (hid::g_inputDevice == hid::EInputDevice::Keyboard ||
-            hid::g_inputDevice == hid::EInputDevice::Mouse)
+        if (const auto pMutator = HID::GetManager()->GetUser(0)->GetMutator())
         {
-            buttonTexture = &g_upTexKbm;
-            buttonTextureWidth = uint16_t(84);
-            buttonTextureHeight = uint16_t(28);
-        }
+            const auto type = pMutator->GetType();
+            const auto isKeyboard = type == HID::PeripheralType::Keyboard;
+            const auto isMouse = type == HID::PeripheralType::Mouse;
 
-        if (hid::g_inputDevice == hid::EInputDevice::Keyboard)
-        {
-            buttonCrops = &g_buttonCropsKeyboard;
-        }
-        else if (hid::g_inputDevice == hid::EInputDevice::Mouse)
-        {
-            buttonCrops = &g_buttonCropsMouse;
+            if (isKeyboard || isMouse)
+            {
+                buttonTexture = &g_upTexKbm;
+                buttonTextureWidth = uint16_t(84);
+                buttonTextureHeight = uint16_t(28);
+            }
+
+            if (isKeyboard)
+            {
+                buttonCrops = &g_buttonCropsKeyboard;
+            }
+            else if (isMouse)
+            {
+                buttonCrops = &g_buttonCropsMouse;
+            }
         }
     }
 
@@ -1291,10 +1305,11 @@ const xxHashMap<ImGuiTextPictureCrop> g_buttonCropsPS3 =
     { HashStr("button_b"),     { 28, 56, 28, 28 } },
     { HashStr("button_x"),     { 56, 56, 28, 28 } },
     { HashStr("button_y"),     { 84, 56, 28, 28 } },
-    { HashStr("button_lb"),    { 112, 56, 48, 28 } },
-    { HashStr("button_rb"),    { 0, 84, 48, 28 } },
-    { HashStr("button_lt"),    { 168, 56, 48, 28 } },
-    { HashStr("button_rt"),    { 56, 84, 48, 28 } },
+    // NOTE: LB/LT and RB/RT icons are currently swapped to account for differences in 360 vs PS3 bindings.
+    { HashStr("button_lb"),    { 168, 56, 48, 28 } },
+    { HashStr("button_rb"),    { 56, 84, 48, 28 } },
+    { HashStr("button_lt"),    { 112, 56, 48, 28 } },
+    { HashStr("button_rt"),    { 0, 84, 48, 28 } },
     { HashStr("button_start"), { 140, 84, 28, 28 } },
     { HashStr("button_back"),  { 112, 84, 28, 28 } }
 };

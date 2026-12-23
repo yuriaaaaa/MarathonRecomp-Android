@@ -13,6 +13,7 @@
 #include <ui/game_window.h>
 #include <ui/imgui_utils.h>
 #include <ui/message_window.h>
+#include <utils/host_thread.h>
 #include <decompressor.h>
 #include <exports.h>
 #include <nfd.h>
@@ -59,7 +60,7 @@ static std::array<bool, int(DLC::Count)> g_dlcInstalled{};
 static Journal g_installerJournal{};
 static Installer::Sources g_installerSources{};
 static uint64_t g_installerAvailableSize{};
-static std::unique_ptr<std::thread> g_installerThread{};
+static std::unique_ptr<HostThread> g_installerThread{};
 static double g_installerStartTime{};
 static double g_installerEndTime{ DBL_MAX };
 static float g_installerProgressRatioCurrent{};
@@ -71,16 +72,16 @@ static bool g_installerFailed{};
 static std::string g_installerErrorMessage{};
 
 static std::array<ImVec2, 8> g_installTexturePositions =
-{
-    ImVec2(110.0f, 90.0f),  // Sonic
-    ImVec2(-20.0f, 90.0f),  // Shadow
-    ImVec2(110.0f, 10.0f),  // Silver
-    ImVec2(25.0f, 80.0f),   // Tails
-    ImVec2(100.0f, 90.0f),  // Rouge
-    ImVec2(110.0f, 90.0f),  // Amy
-    ImVec2(180.0f, 140.0f), // Elise
-    ImVec2(0.0f, 140.0f)    // Eggman
-};
+{{
+    { 110.0f,  90.0f }, // Sonic
+    { -20.0f,  90.0f }, // Shadow
+    { 110.0f,  10.0f }, // Silver
+    {  25.0f,  80.0f }, // Tails
+    { 100.0f,  90.0f }, // Rouge
+    { 110.0f,  90.0f }, // Amy
+    { 180.0f, 140.0f }, // Elise
+    {   0.0f, 140.0f }  // Eggman
+}};
 
 static const int g_installTextureIndices[] =
 {
@@ -155,7 +156,7 @@ static int g_currentMessageResult{ -1 };
 static std::list<std::filesystem::path> g_currentPickerResults{};
 static std::atomic<bool> g_currentPickerResultsReady{};
 static std::string g_currentPickerErrorMessage{};
-static std::unique_ptr<std::thread> g_currentPickerThread{};
+static std::unique_ptr<HostThread> g_currentPickerThread{};
 
 static bool g_pickerTutorialCleared[2]{};
 static bool g_pickerTutorialTriggered{};
@@ -183,7 +184,7 @@ public:
 
         auto noModals = g_currentMessagePrompt.empty() && !g_currentPickerVisible;
 
-        if (event->type == SDL_QUIT && g_currentPage == WizardPage::Installing)
+        if (event->type == SDL_EVENT_QUIT && g_currentPage == WizardPage::Installing)
         {
             // Pretend the back button was pressed if the user tried quitting during installation.
             // This condition is above the rest of the event processing as we want to block the exit
@@ -194,7 +195,7 @@ public:
             return true;
         }
 
-        if (!noModals || !hid::IsInputAllowed())
+        if (!noModals || !HID::IsInputAllowed())
             return false;
 
         constexpr auto axisValueRange = 32767.0f;
@@ -204,18 +205,18 @@ public:
 
         switch (event->type)
         {
-            case SDL_KEYDOWN:
+            case SDL_EVENT_KEY_DOWN:
             {
-                switch (event->key.keysym.scancode)
+                switch (event->key.scancode)
                 {
                     case SDL_SCANCODE_LEFT:
                     case SDL_SCANCODE_RIGHT:
-                        tapDirection.x = (event->key.keysym.scancode == SDL_SCANCODE_RIGHT) ? 1.0f : -1.0f;
+                        tapDirection.x = (event->key.scancode == SDL_SCANCODE_RIGHT) ? 1.0f : -1.0f;
                         break;
 
                     case SDL_SCANCODE_UP:
                     case SDL_SCANCODE_DOWN:
-                        tapDirection.y = (event->key.keysym.scancode == SDL_SCANCODE_DOWN) ? 1.0f : -1.0f;
+                        tapDirection.y = (event->key.scancode == SDL_SCANCODE_DOWN) ? 1.0f : -1.0f;
                         break;
 
                     case SDL_SCANCODE_RETURN:
@@ -231,31 +232,31 @@ public:
                 break;
             }
 
-            case SDL_CONTROLLERBUTTONDOWN:
+            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
             {
-                switch (event->cbutton.button)
+                switch (event->gbutton.button)
                 {
-                    case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+                    case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
                         tapDirection = { -1.0f, 0.0f };
                         break;
 
-                    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+                    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
                         tapDirection = { 1.0f, 0.0f };
                         break;
 
-                    case SDL_CONTROLLER_BUTTON_DPAD_UP:
+                    case SDL_GAMEPAD_BUTTON_DPAD_UP:
                         tapDirection = { 0.0f, -1.0f };
                         break;
 
-                    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+                    case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
                         tapDirection = { 0.0f, 1.0f };
                         break;
 
-                    case SDL_CONTROLLER_BUTTON_A:
+                    case SDL_GAMEPAD_BUTTON_SOUTH:
                         g_currentCursorAccepted = (g_currentCursorIndex >= 0);
                         break;
 
-                    case SDL_CONTROLLER_BUTTON_B:
+                    case SDL_GAMEPAD_BUTTON_EAST:
                         g_currentCursorBack = true;
                         break;
                 }
@@ -263,26 +264,26 @@ public:
                 break;
             }
 
-            case SDL_CONTROLLERAXISMOTION:
+            case SDL_EVENT_GAMEPAD_AXIS_MOTION:
             {
-                if (event->caxis.axis < 2)
+                if (event->gaxis.axis < 2)
                 {
-                    auto newAxisValue = event->caxis.value / axisValueRange;
-                    auto sameDirection = (newAxisValue * m_joypadAxis[event->caxis.axis]) > 0.0f;
-                    auto wasInRange = abs(m_joypadAxis[event->caxis.axis]) > axisTapRange;
+                    auto newAxisValue = event->gaxis.value / axisValueRange;
+                    auto sameDirection = (newAxisValue * m_joypadAxis[event->gaxis.axis]) > 0.0f;
+                    auto wasInRange = abs(m_joypadAxis[event->gaxis.axis]) > axisTapRange;
                     auto isInRange = abs(newAxisValue) > axisTapRange;
 
                     if (sameDirection && !wasInRange && isInRange)
-                        tapDirection[event->caxis.axis] = newAxisValue;
+                        tapDirection[event->gaxis.axis] = newAxisValue;
 
-                    m_joypadAxis[event->caxis.axis] = newAxisValue;
+                    m_joypadAxis[event->gaxis.axis] = newAxisValue;
                 }
 
                 break;
             }
 
-            case SDL_MOUSEBUTTONDOWN:
-            case SDL_MOUSEMOTION:
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            case SDL_EVENT_MOUSE_MOTION:
             {
                 for (size_t i = 0; i < g_currentCursorRects.size(); i++)
                 {
@@ -292,7 +293,7 @@ public:
                     {
                         newCursorIndex = int(i);
 
-                        if (event->type == SDL_MOUSEBUTTONDOWN && event->button.button == SDL_BUTTON_LEFT)
+                        if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && event->button.button == SDL_BUTTON_LEFT)
                             g_currentCursorAccepted = true;
 
                         break;
@@ -530,7 +531,7 @@ static void PickerStart(bool folderMode)
 {
     if (g_currentPickerThread != nullptr)
     {
-        g_currentPickerThread->join();
+        g_currentPickerThread->Join();
         g_currentPickerThread.reset();
     }
 
@@ -551,7 +552,7 @@ static void PickerStart(bool folderMode)
     if (singleThreadMode)
         PickerThreadProcess();
     else
-        g_currentPickerThread = std::make_unique<std::thread>(PickerThreadProcess);
+        g_currentPickerThread = std::make_unique<HostThread>("Picker Thread", PickerThreadProcess);
 }
 
 static void PickerShow(bool folderMode)
@@ -600,15 +601,29 @@ static bool ParseSourcePaths(std::list<std::filesystem::path> &paths)
     {
         for (const auto& path : paths)
         {
-            auto dlc = Installer::parseDLC(path);
+            if (std::filesystem::is_directory(path))
+            {
+                auto dlcs = Installer::findDLC(path);
 
-            if (dlc != DLC::Unknown)
-            {
-                g_dlcSourcePaths[DLCIndex(dlc)] = path;
+                for (const auto& [dlcPath, dlc] : dlcs)
+                    g_dlcSourcePaths[DLCIndex(dlc)] = dlcPath;
             }
-            else if (failedPaths.size() < failedPathLimit)
+            else
             {
-                failedPaths.push_back(path);
+                auto dlc = Installer::parseDLC(path);
+
+                if (dlc != DLC::Unknown)
+                {
+                    g_dlcSourcePaths[DLCIndex(dlc)] = path;
+                }
+                else if (failedPaths.size() < failedPathLimit)
+                {
+                    failedPaths.push_back(path);
+                }
+                else
+                {
+                    isFailedPathsOverLimit = true;
+                }
             }
         }
     }
@@ -677,7 +692,7 @@ static void InstallerStart()
     g_installerProgressRatioTarget = 0.0f;
     g_installerFailed = false;
     g_installerFinished = false;
-    g_installerThread = std::make_unique<std::thread>(InstallerThread);
+    g_installerThread = std::make_unique<HostThread>("Installer Thread", InstallerThread);
 
     g_commonMenu.SetTitle(Localise("Installer_Header_Installing"));
 }
@@ -981,7 +996,7 @@ static void DrawSource(ImVec2 pos, const char* text, bool isEnabled)
 
     drawList->AddText(g_pFntRodin, g_fntRodinSize, { categoryMin.x + Scale(129, true), categoryMin.y + Scale(6, true) }, colour, text);
 
-    if (isEnabled)
+    if (isEnabled && g_currentMessagePrompt.empty())
     {
         auto cursorOffsetX = Scale(80, true);
         auto cursorOffsetY = Scale(8, true);
@@ -1058,7 +1073,7 @@ static void DrawInstallingPage(ImVec2 originMin, ImVec2 originMax)
 
     if (g_installerFinished)
     {
-        g_installerThread->join();
+        g_installerThread->Join();
         g_installerThread.reset();
 
         g_installerEndTime = ImGui::GetTime();
@@ -1274,16 +1289,45 @@ void InstallerWizard::Draw()
 
             case WizardPage::CheckSpace:
             {
+                const auto getSizeLocale = [](const uint64_t in_size)
+                {
+                    char result[64]{};
+
+                    const char* localeKey{};
+                    double readable{};
+
+                    if (in_size >= 0x40000000)
+                    {
+                        localeKey = "Common_Gibibyte";
+                        readable = in_size >> 20;
+                    }
+                    else if (in_size >= 0x100000)
+                    {
+                        localeKey = "Common_Mebibyte";
+                        readable = in_size >> 10;
+                    }
+                    else if (in_size >= 0x400)
+                    {
+                        localeKey = "Common_Kibibyte";
+                        readable = in_size;
+                    }
+
+                    readable /= 1024.0;
+
+                    snprintf(result, sizeof(result), Localise(localeKey).c_str(), readable);
+
+                    return std::string(result);
+                };
+
                 char descriptionText[512]{};
                 char requiredSpaceText[128]{};
                 char availableSpaceText[128]{};
 
-                constexpr auto divisor = 1024.0 * 1024.0 * 1024.0;
-                auto requiredGiB = double(g_installerSources.totalSize) / divisor;
-                auto availableGiB = double(g_installerAvailableSize) / divisor;
+                const auto required = getSizeLocale(g_installerSources.totalSize);
+                const auto available = getSizeLocale(g_installerAvailableSize);
 
-                snprintf(requiredSpaceText, sizeof(requiredSpaceText), Localise("Installer_Step_RequiredSpace").c_str(), requiredGiB);
-                snprintf(availableSpaceText, sizeof(availableSpaceText), g_installerAvailableSize > 0 ? Localise("Installer_Step_AvailableSpace").c_str() : "", availableGiB);
+                snprintf(requiredSpaceText, sizeof(requiredSpaceText), Localise("Installer_Step_RequiredSpace").c_str(), required.c_str());
+                snprintf(availableSpaceText, sizeof(availableSpaceText), g_installerAvailableSize > 0 ? Localise("Installer_Step_AvailableSpace").c_str() : "", available.c_str());
                 snprintf(descriptionText, sizeof(descriptionText), "%s%s\n%s", text.c_str(), requiredSpaceText, availableSpaceText);
 
                 text = descriptionText;
@@ -1334,13 +1378,13 @@ void InstallerWizard::Shutdown()
     // Wait for and reset the threads.
     if (g_installerThread != nullptr)
     {
-        g_installerThread->join();
+        g_installerThread->Join();
         g_installerThread.reset();
     }
 
     if (g_currentPickerThread != nullptr)
     {
-        g_currentPickerThread->join();
+        g_currentPickerThread->Join();
         g_currentPickerThread.reset();
     }
 
@@ -1365,11 +1409,6 @@ bool InstallerWizard::Run(std::filesystem::path installPath, bool skipGame)
     EmbeddedPlayer::Init();
     NFD_Init();
 
-    // Guarantee that one controller is initialised.
-    // We'll rely on SDL's event loop to get the controller events.
-    XAMINPUT_STATE inputState{};
-    hid::GetState(0, &inputState);
-
     if (skipGame)
     {
         for (int i = 0; i < int(DLC::Count); i++)
@@ -1379,7 +1418,6 @@ bool InstallerWizard::Run(std::filesystem::path installPath, bool skipGame)
     }
 
     SetCurrentPage(g_firstPage);
-    GameWindow::SetFullscreenCursorVisibility(true);
 
     s_isVisible = true;
 
@@ -1387,15 +1425,20 @@ bool InstallerWizard::Run(std::filesystem::path installPath, bool skipGame)
     {
         Video::WaitOnSwapChain();
         EmbeddedPlayer::PlayMusic();
+
+        // Guarantee that one controller is initialised.
+        // We'll rely on SDL's event loop to get the controller events.
+        XAMINPUT_STATE inputState{};
+        HID::GetState(0, &inputState);
+
         SDL_PumpEvents();
-        SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+        SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
         GameWindow::Update();
         Video::Present();
     }
 
     Fader::FadeIn(0);
     ButtonWindow::Close();
-    GameWindow::SetFullscreenCursorVisibility(false);
     NFD_Quit();
     EmbeddedPlayer::Shutdown();
     InstallerWizard::Shutdown();
