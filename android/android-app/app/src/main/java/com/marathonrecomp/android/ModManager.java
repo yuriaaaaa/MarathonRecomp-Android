@@ -12,6 +12,7 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,27 +40,53 @@ import org.json.JSONObject;
  * mods/.marathon/merged, which is loaded with the highest priority.
  */
 final class ModManager {
-    static final File MODS = new File(LauncherActivity.ROOT, "mods");
+    static final File MODS = new File(Folders.ROOT, "mods");
     private static final File GENERATED = new File(MODS, ".marathon");
     private static final File MERGED = new File(GENERATED, "merged");
     private static final File STATE = new File(MODS, "mods.txt");
-    private static final File GAME = new File(LauncherActivity.ROOT, "game");
-    private static final File CPKREDIR = new File(LauncherActivity.ROOT, "user/cpkredir.ini");
+    private static final File GAME = new File(Folders.ROOT, "game");
+    private static final File CPKREDIR = new File(Folders.USER, "cpkredir.ini");
     /** Data writes into default.xex from patches; the game applies them in memory at startup. */
     static final File XEX_PATCHES = new File(GENERATED, "xex_patches.txt");
-    static final File USER_PATCHES = new File(LauncherActivity.ROOT, "patches");
+    static final File USER_PATCHES = new File(Folders.ROOT, "patches");
 
-    /** Codes built into Marathon Recompiled that the mod loader can switch on. */
+    /** Codes built into Marathon Recompiled (config.toml's [Codes], in MarathonRecomp/user/config_def.h). */
     static final String[] CODES = {
-        "AntigravityRetainsMomentum", "ControllableBoundAttack", "ControllableSpinkick",
-        "ControllableTeleportDash", "DisableEdgeGrabLeftover", "DisableKingdomValleyMist",
-        "DisableLowResolutionFontOnCustomUI", "DisablePushState", "DisableTitleInputDelay",
-        "FixPowerUpJingleDuration", "InfiniteLives", "MidairControlForMachSpeed",
-        "MidairControlForSnowboards", "RestoreChainJumpFlips", "RestoreChaosBoostJump",
-        "RestoreChaosSpearFlips", "RestoreContextualHUDColours", "RestoreDemoCameraMode",
-        "RestoreSonicActionGauge", "SkipIntroLogos", "TailsGauge", "UnlimitedAntigravity",
-        "UseOfficialAchievementText",
+        "AlwaysUnlockedDebugSettings", "AlwaysExitVehicles", "AlwaysHaveHighSpeed", "AlwaysHaveInvincibility",
+        "AlwaysHoldPhysicsObjects", "BootDirectlyToTitle", "BootDirectlyToDevTitle", "ControllableBoundAttack",
+        "ControllableHammerAttack", "ControllableHomingRecovery", "ControllableOmegaLauncher",
+        "ControllableOmegaLockOnShot", "ControllablePsychoShock", "ControllableSpinKick",
+        "ControllableTeleportDash", "ControllableTornadoAttack", "DisableAmigoChangeCutscenes",
+        "DisableChaosAttack", "DisableCheckpoints", "DisableClimbFromJump", "DisableKingdomValleyMist",
+        "DisableLives", "DisableLowResolutionFont", "DisableMidairSpinningClaw",
+        "DisablePedestrianAnimationLOD", "DisablePushState", "DisableRoundedCorners", "DisableSandJump",
+        "DisableSuperSwitchDelay", "DisableTitleInputDelay", "E3ChainJumpSpeed", "E3CheckpointBehavior",
+        "E3RespawnTime", "EnableDebugMode", "FixEnvironmentMaps", "FixOmegaShotCollision",
+        "FixPowerUpJingleDuration", "FixWaterSliderSound", "IncreasedChaosBlastRange",
+        "IncreasedHeatKnuckleRange", "MidairControlForMachSpeed", "MidairControlForSnowboards",
+        "RestoreChainJumpFlips", "RestoreChaosBoostJump", "RestoreChaosSpearFlips",
+        "RestoreContextualHUDColors", "RestoreDemoCameraMode", "RestoreHomingFlips", "RestoreHomingGravity",
+        "RestoreHomingSpam", "RestoreLoadingTransition", "RestorePauseMissionText",
+        "RestoreRingExplosionPhysics", "RestoreRotationInterpolation", "RestoreSilverBossThrow",
+        "RestoreSonicActionGauge", "SlidingAttackRetainsSpeed", "TailsGauge", "ToggleUIOnF8",
+        "UnlimitedSlidingAttack", "UnlimitedSpinningClaw", "UnlockSnowboardControl",
+        "UseOfficialTitleOnTitleBar", "UseOriginalAchievementText", "UsePS3TypoFixes",
     };
+    /** Codes the game has on unless they're switched off. */
+    static final Set<String> CODES_ON_BY_DEFAULT = new HashSet<>(Arrays.asList(
+            "FixEnvironmentMaps", "FixPowerUpJingleDuration", "UsePS3TypoFixes"));
+    /** Mod Manager patches that are built-in codes under another name (also the names before 1.0). */
+    static final Map<String, String> RENAMED_CODES = new HashMap<>();
+
+    static {
+        RENAMED_CODES.put("AntigravityRetainsMomentum", "SlidingAttackRetainsSpeed");
+        RENAMED_CODES.put("ControllableSpinkick", "ControllableSpinKick");
+        RENAMED_CODES.put("DisableLowResolutionFontOnCustomUI", "DisableLowResolutionFont");
+        RENAMED_CODES.put("InfiniteLives", "DisableLives");
+        RENAMED_CODES.put("RestoreContextualHUDColours", "RestoreContextualHUDColors");
+        RENAMED_CODES.put("SkipIntroLogos", "BootDirectlyToTitle");
+        RENAMED_CODES.put("UnlimitedAntigravity", "UnlimitedSlidingAttack");
+    }
 
     static final class Mod {
         String id;          // Folder path relative to mods/
@@ -116,10 +143,18 @@ final class ModManager {
 
         mods.clear();
         codes.clear();
+        GameConfig config = new GameConfig();
+        for (String code : CODES)
+            if (config.getBoolean("Codes", code, CODES_ON_BY_DEFAULT.contains(code)))
+                codes.add(code);
         patches.clear();
         for (String line : readLines(STATE)) {
             if (line.startsWith("code ")) {
-                codes.add(line.substring(5).trim());
+                // Before 0.7.1 codes were kept here; they move to config.toml with the next save.
+                String code = line.substring(5).trim();
+                code = RENAMED_CODES.getOrDefault(code, code);
+                if (Arrays.asList(CODES).contains(code))
+                    codes.add(code);
                 continue;
             }
             if (line.startsWith("patch ")) {
@@ -159,8 +194,6 @@ final class ModManager {
         StringBuilder text = new StringBuilder();
         for (Mod mod : mods)
             text.append(mod.enabled ? '1' : '0').append(' ').append(mod.id).append('\n');
-        for (String code : codes)
-            text.append("code ").append(code).append('\n');
         for (String patch : patches)
             text.append("patch ").append(patch).append('\n');
         text.append("tweak CameraType ").append(tweaks.cameraType).append('\n');
@@ -169,6 +202,12 @@ final class ModManager {
         text.append("tweak AmyHammerRange ").append(tweaks.hammerRange).append('\n');
         text.append("tweak StartingRings ").append(tweaks.startingRings).append('\n');
         writeText(STATE, text.toString());
+
+        GameConfig config = new GameConfig();
+        for (String code : CODES)
+            if (codes.contains(code) != config.getBoolean("Codes", code, CODES_ON_BY_DEFAULT.contains(code)))
+                config.set("Codes", code, String.valueOf(codes.contains(code)));
+        config.save();
     }
 
     /** Enabled patches this build can apply, in library order. */
@@ -331,7 +370,7 @@ final class ModManager {
     }
 
     /**
-     * Writes the mod loader configuration for the enabled mods, codes, patches and tweaks.
+     * Writes the mod loader configuration for the enabled mods, patches and tweaks (and saves the codes).
      * Archives that need merging or patching are built into mods/.marathon/merged, which the
      * game's mod loader serves with the highest priority. Slow work only happens when inputs changed.
      */
@@ -344,7 +383,7 @@ final class ModManager {
                 enabled.add(mod);
         List<PatchEngine.Patch> activePatches = enabledPatches();
 
-        if (enabled.isEmpty() && codes.isEmpty() && activePatches.isEmpty() && !tweaks.any()) {
+        if (enabled.isEmpty() && activePatches.isEmpty() && !tweaks.any()) {
             writeText(CPKREDIR, "[CPKREDIR]\nEnabled=\"0\"\n");
             deleteRecursively(MERGED);
             XEX_PATCHES.delete();
@@ -541,13 +580,9 @@ final class ModManager {
         }
         db.append("ActiveModCount=").append(active).append('\n');
         db.append(modsSection);
-        db.append("[Codes]\nCodeCount=").append(codes.size()).append('\n');
-        int c = 0;
-        for (String code : codes)
-            db.append("Code").append(c++).append("=\"").append(code).append("\"\n");
         File modsDb = new File(GENERATED, "ModsDB.ini");
         writeText(modsDb, db.toString());
-        writeText(CPKREDIR, "[CPKREDIR]\nEnabled=\"1\"\nLogType=\"console\"\nModsDbIni=\"" + modsDb.getAbsolutePath() + "\"\n");
+        writeText(CPKREDIR, "[CPKREDIR]\nEnabled=\"1\"\n" + Folders.CPKREDIR_EXTRA + "ModsDbIni=\"" + modsDb.getAbsolutePath() + "\"\n");
     }
 
     private static void writeModIni(File ini, File directory) throws IOException {

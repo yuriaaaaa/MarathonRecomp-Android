@@ -79,10 +79,8 @@ struct FindHandle : KernelObject
     }
 };
 
-#ifdef __ANDROID__
-std::mutex g_androidMissingFileMutex;
-std::string g_androidMissingFile;
-#endif
+std::mutex g_missingFileMutex;
+std::string g_missingFile;
 
 FileHandle* XCreateFileA
 (
@@ -122,16 +120,6 @@ FileHandle* XCreateFileA
 
     if (!fileStream.is_open())
     {
-#ifdef __ANDROID__
-        // Android port: say which file is missing. A missing file usually ends in the
-        // game's "disc unreadable" error, which XamShowDirtyDiscErrorUI reports by name.
-        if (!(dwDesiredAccess & GENERIC_WRITE))
-        {
-            LOGFN_ERROR("Can't open {} (looked for {})", lpFileName, reinterpret_cast<const char*>(filePath.u8string().c_str()));
-            std::lock_guard lock(g_androidMissingFileMutex);
-            g_androidMissingFile = lpFileName;
-        }
-#endif
 #ifdef _WIN32
         GuestThread::SetLastError(GetLastError());
 #else
@@ -149,6 +137,15 @@ FileHandle* XCreateFileA
             break;
         }
 #endif
+        // Say which file is missing. A missing file usually ends in the game's
+        // "disc unreadable" error, which XamShowDirtyDiscErrorUI reports by name.
+        if (!(dwDesiredAccess & GENERIC_WRITE))
+        {
+            LOGFN_ERROR("Can't open {} (looked for {})", lpFileName, reinterpret_cast<const char*>(filePath.u8string().c_str()));
+            std::lock_guard lock(g_missingFileMutex);
+            g_missingFile = lpFileName;
+        }
+
         return GetInvalidKernelObject<FileHandle>();
     }
 

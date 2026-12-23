@@ -24,18 +24,31 @@
 #include <ui/game_window.h>
 #include <ui/installer_wizard.h>
 #include <mod/mod_loader.h>
-#ifdef __ANDROID__
+#ifndef _WIN32
 #include <sys/mman.h>
+#endif
+#ifdef __ANDROID__
 #include <os/android/android_paths.h>
 extern uintptr_t g_androidGuestBase; // os/android/logger_android.cpp (crash reports)
+#endif
 
-// Android port: Sonic '06 Mod Manager patches that write into default.xex's data sections.
+// The launchers (Android app, windows/launcher) keep mods in this folder.
+static std::filesystem::path GetModsPath()
+{
+#ifdef __ANDROID__
+    return std::filesystem::path(MARATHON_ANDROID_ROOT) / "mods";
+#else
+    return GetUserPath() / "mods";
+#endif
+}
+
+// Sonic '06 Mod Manager patches that write into default.xex's data sections.
 // The launcher lists them in mods/.marathon/xex_patches.txt ("# Title", then "ADDRESS HEXBYTES"
 // lines); they're written into the loaded image before the game starts. Code can't be patched
 // this way (it is recompiled ahead of time), so code ranges are refused here as well.
-static void ApplyAndroidXexPatches()
+static void ApplyXexPatches()
 {
-    std::ifstream file(std::filesystem::path(MARATHON_ANDROID_ROOT) / "mods" / ".marathon" / "xex_patches.txt");
+    std::ifstream file(GetModsPath() / ".marathon" / "xex_patches.txt");
     if (!file)
         return;
 
@@ -75,7 +88,21 @@ static void ApplyAndroidXexPatches()
     }
     LOGFN("Patches: {} data writes applied to default.xex", writes);
 }
+
+// Big '06 mods are made on Xenia and some ask for protect_zero=false there (Legacy of
+// Solaris does): reads of guest address 0 must not fault. Only page 0 is protected here
+// (Xenia protects 64 KiB), so open it up while mods are active.
+static void UnprotectGuestPageZero()
+{
+#ifdef _WIN32
+    DWORD oldProtect;
+    bool success = VirtualProtect(g_memory.base, 4096, PAGE_READWRITE, &oldProtect);
+#else
+    bool success = mprotect(g_memory.base, 4096, PROT_READ | PROT_WRITE) == 0;
 #endif
+    if (success)
+        LOGN("Mods active: guest page 0 is readable (like Xenia's protect_zero=false)");
+}
 #include <preload_executable.h>
 #include <app.h>
 
@@ -335,29 +362,20 @@ int main(int argc, char *argv[])
     // click, which is bound to a button.
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 
-    // Android port: the launcher's Mods screen writes cpkredir.ini/ModsDB.ini.
+    g_androidGuestBase = uintptr_t(g_memory.base);
+#endif
+
+    // The launcher's Mods screen writes cpkredir.ini and ModsDB.ini. Does nothing without them.
     ModLoader::Init();
 
-    g_androidGuestBase = uintptr_t(g_memory.base);
     if (ModLoader::GetIncludeDirectories(0) != nullptr)
-    {
-        // Big '06 mods are made on Xenia and some ask for protect_zero=false there (Legacy of
-        // Solaris does): reads of guest address 0 must not fault. Only page 0 is protected here
-        // (Xenia protects 64 KiB), so open it up while mods are active.
-        if (mprotect(g_memory.base, 4096, PROT_READ | PROT_WRITE) == 0)
-            LOGN("Mods active: guest page 0 is readable (like Xenia's protect_zero=false)");
-    }
-#else
-    // ModLoader::Init();
-#endif
+        UnprotectGuestPageZero();
 
     KiSystemStartup();
 
     uint32_t entry = LdrLoadModule(modulePath);
 
-#ifdef __ANDROID__
-    ApplyAndroidXexPatches();
-#endif
+    ApplyXexPatches();
 
     if (!runInstallerWizard)
     {

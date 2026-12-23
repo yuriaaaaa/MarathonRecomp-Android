@@ -10,7 +10,7 @@ else()
     add_compile_options(-ffp-model=strict)
 endif()
 
-if (ANDROID)
+if (MARATHON_ANDROID_GENERATED)
     set(GENERATED_OUT_DIR "${MARATHON_ANDROID_GENERATED}")
 else()
     set(GENERATED_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -52,9 +52,9 @@ set(XENOS_RECOMP_OUT_FILE "${XENOS_RECOMP_OUT_DIR}/shader_cache.cpp")
 file(MAKE_DIRECTORY "${XENOS_RECOMP_IN_DIR}")
 file(MAKE_DIRECTORY "${XENOS_RECOMP_OUT_DIR}")
 
-# Android port: the tools can't run in a cross build, so android/build.sh runs them on the build
-# host first and passes the folder with their output (ppc/ and shader/).
-if (NOT ANDROID)
+# The tools can't run in a cross build, so android/build.sh and windows/build.sh run them on the
+# build host first and pass the folder with their output (ppc/ and shader/).
+if (NOT MARATHON_ANDROID_GENERATED)
 add_custom_command(
     OUTPUT 
         ${MARATHON_RECOMP_PPC_RECOMPILED_SOURCES}

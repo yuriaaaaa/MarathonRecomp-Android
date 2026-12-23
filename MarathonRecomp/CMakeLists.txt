@@ -31,7 +31,8 @@ function(BIN2C)
         set(BIN2C_ARGS_COMPRESSION_TYPE "none")
     endif()
 
-    if (ANDROID)
+    # Cross builds (Android, and Windows from Linux) pass a file_to_c built for the build host.
+    if (MARATHON_HOST_FILE_TO_C)
         set(BIN2C_TOOL "${MARATHON_HOST_FILE_TO_C}")
     else()
         set(BIN2C_TOOL $<TARGET_FILE:file_to_c>)
@@ -499,8 +500,8 @@ endif()
 
 target_precompile_headers(MarathonRecomp PUBLIC ${MARATHON_RECOMP_PRECOMPILED_HEADERS})
 
-if (ANDROID)
-    # Shaders are compiled to SPIR-V on the build host.
+if (ANDROID OR (WIN32 AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux"))
+    # Shaders are compiled on the build host.
     set(DIRECTX_DXC_TOOL "LD_LIBRARY_PATH=${MARATHON_RECOMP_TOOLS_ROOT}/XenosRecomp/thirdparty/dxc-bin/lib/x64"
         "${MARATHON_RECOMP_TOOLS_ROOT}/XenosRecomp/thirdparty/dxc-bin/bin/x64/dxc-linux")
 endif()
