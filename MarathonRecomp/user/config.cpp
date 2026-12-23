@@ -39,12 +39,6 @@ CONFIG_DEFINE_ENUM_TEMPLATE(ELightDash)
     { "Y", ELightDash::Y }
 };
 
-CONFIG_DEFINE_ENUM_TEMPLATE(ESlidingAttack)
-{
-    { "B", ESlidingAttack::B },
-    { "X", ESlidingAttack::X }
-};
-
 CONFIG_DEFINE_ENUM_TEMPLATE(SDL_Scancode)
 {
     { "???", SDL_SCANCODE_UNKNOWN },
@@ -261,16 +255,12 @@ CONFIG_DEFINE_ENUM_TEMPLATE(SDL_Scancode)
     { "RIGHT ALT", SDL_SCANCODE_RALT },
     { "RIGHT SUPER", SDL_SCANCODE_RGUI },
     { "MODE", SDL_SCANCODE_MODE },
-    { "AUDIO NEXT", SDL_SCANCODE_AUDIONEXT },
-    { "AUDIO PREV", SDL_SCANCODE_AUDIOPREV },
-    { "AUDIO STOP", SDL_SCANCODE_AUDIOSTOP },
-    { "AUDIO PLAY", SDL_SCANCODE_AUDIOPLAY },
-    { "AUDIO MUTE", SDL_SCANCODE_AUDIOMUTE },
-    { "MEDIA SELECT", SDL_SCANCODE_MEDIASELECT },
-    { "WWW", SDL_SCANCODE_WWW },
-    { "MAIL", SDL_SCANCODE_MAIL },
-    { "CALCULATOR", SDL_SCANCODE_CALCULATOR },
-    { "COMPUTER", SDL_SCANCODE_COMPUTER },
+    { "AUDIO NEXT", SDL_SCANCODE_MEDIA_NEXT_TRACK },
+    { "AUDIO PREV", SDL_SCANCODE_MEDIA_PREVIOUS_TRACK },
+    { "AUDIO STOP", SDL_SCANCODE_MEDIA_STOP },
+    { "AUDIO PLAY", SDL_SCANCODE_MEDIA_PLAY },
+    { "AUDIO MUTE", SDL_SCANCODE_MUTE },
+    { "MEDIA SELECT", SDL_SCANCODE_MEDIA_SELECT },
     { "AC SEARCH", SDL_SCANCODE_AC_SEARCH },
     { "AC HOME", SDL_SCANCODE_AC_HOME },
     { "AC BACK", SDL_SCANCODE_AC_BACK },
@@ -278,22 +268,26 @@ CONFIG_DEFINE_ENUM_TEMPLATE(SDL_Scancode)
     { "AC STOP", SDL_SCANCODE_AC_STOP },
     { "AC REFRESH", SDL_SCANCODE_AC_REFRESH },
     { "AC BOOKMARKS", SDL_SCANCODE_AC_BOOKMARKS },
-    { "BRIGHTNESS DOWN", SDL_SCANCODE_BRIGHTNESSDOWN },
-    { "BRIGHTNESS UP", SDL_SCANCODE_BRIGHTNESSUP },
-    { "DISPLAY SWITCH", SDL_SCANCODE_DISPLAYSWITCH },
-    { "KBD ILLUM TOGGLE", SDL_SCANCODE_KBDILLUMTOGGLE },
-    { "KBD ILLUM DOWN", SDL_SCANCODE_KBDILLUMDOWN },
-    { "KBD ILLUM UP", SDL_SCANCODE_KBDILLUMUP },
-    { "EJECT", SDL_SCANCODE_EJECT },
+    { "EJECT", SDL_SCANCODE_MEDIA_EJECT },
     { "SLEEP", SDL_SCANCODE_SLEEP },
-    { "APP 1", SDL_SCANCODE_APP1 },
-    { "APP 2", SDL_SCANCODE_APP2 },
-    { "AUDIO REWIND", SDL_SCANCODE_AUDIOREWIND },
-    { "AUDIO FAST FORWARD", SDL_SCANCODE_AUDIOFASTFORWARD },
+    { "AUDIO REWIND", SDL_SCANCODE_MEDIA_REWIND },
+    { "AUDIO FAST FORWARD", SDL_SCANCODE_MEDIA_FAST_FORWARD },
     { "SOFT LEFT", SDL_SCANCODE_SOFTLEFT },
     { "SOFT RIGHT", SDL_SCANCODE_SOFTRIGHT },
     { "CALL", SDL_SCANCODE_CALL },
     { "END CALL", SDL_SCANCODE_ENDCALL },
+};
+
+CONFIG_DEFINE_ENUM_TEMPLATE(EMouseInput)
+{
+    { "???", EMouseInput::Unknown },
+    { "LEFT CLICK", EMouseInput::LeftClick },
+    { "MIDDLE CLICK", EMouseInput::MiddleClick },
+    { "RIGHT CLICK", EMouseInput::RightClick },
+    { "X1", EMouseInput::X1 },
+    { "X2", EMouseInput::X2 },
+    { "WHEEL UP", EMouseInput::WheelUp },
+    { "WHEEL DOWN", EMouseInput::WheelDown }
 };
 
 CONFIG_DEFINE_ENUM_TEMPLATE(EChannelConfiguration)
@@ -778,7 +772,7 @@ void Config::CreateCallbacks()
 {
     Config::Language.Callback = [](ConfigDef<ELanguage>* def)
     {
-        if (!App::s_isInit)
+        if (!AppMarathonRecomp::GetInstance())
             return;
 
         OptionsMenu::s_commonMenu.SetTitle(Localise("Options_Header_Name"), false);
@@ -788,21 +782,21 @@ void Config::CreateCallbacks()
     {
         // Try matching the current window size with a known configuration.
         if (def->Value < 0)
-            def->Value = GameWindow::FindNearestDisplayMode();
+            def->Value = GameWindow::FindNearestWindowMode();
     };
 
     Config::WindowSize.ApplyCallback = [](ConfigDef<int32_t>* def)
     {
-        auto displayModes = GameWindow::GetDisplayModes();
+        const auto& windowModes = GameWindow::s_windowModes;
 
         // Use largest supported resolution if overflowed.
-        if (def->Value >= displayModes.size())
-            def->Value = displayModes.size() - 1;
+        if (def->Value >= windowModes.size())
+            def->Value = windowModes.size() - 1;
 
-        auto& mode = displayModes[def->Value];
-        auto centre = SDL_WINDOWPOS_CENTERED_DISPLAY(GameWindow::GetDisplay());
+        const auto& mode = windowModes[def->Value];
 
-        GameWindow::SetDimensions(mode.w, mode.h, centre, centre);
+        GameWindow::SetMaximised(false);
+        GameWindow::SetDimensions(mode.w, mode.h);
     };
 
     Config::Monitor.Callback = [](ConfigDef<int32_t>* def)
@@ -819,6 +813,22 @@ void Config::CreateCallbacks()
     Config::ResolutionScale.Callback = [](ConfigDef<float>* def)
     {
         def->Value = std::clamp(def->Value, 0.25f, 2.0f);
+    };
+
+    Config::DisableRoundedCorners.Callback = [](ConfigDef<bool>* def)
+    {
+        GameWindow::ConfigurePlatformWindow();
+    };
+
+    Config::UseOfficialTitleOnTitleBar.Callback = [](ConfigDef<bool>* def)
+    {
+        GameWindow::SetTitle();
+    };
+
+    Config::AlwaysUnlockedDebugSettings.Callback = [](ConfigDef<bool>* def)
+    {
+        if (def->Value)
+            OptionsMenu::s_isDebugUnlocked = true;
     };
 }
 
@@ -904,13 +914,24 @@ void Config::Save()
     }
 }
 
-bool Config::IsControllerIconsPS3()
+EControllerIcons Config::GetPreferredControllerIcons(uint32_t in_userId)
 {
-    auto result = Config::ControllerIcons == EControllerIcons::PlayStation;
+    if (Config::ControllerIcons != EControllerIcons::Auto)
+        return Config::ControllerIcons;
 
-    if (Config::ControllerIcons == EControllerIcons::Auto)
-        result = hid::g_inputDeviceController == hid::EInputDevice::PlayStation;
+    static EControllerIcons lastIcons = EControllerIcons::Xbox;
 
-    return result;
+    const auto pApp = AppMarathonRecomp::GetInstance();
+
+    // Don't allow auto icons to change in-game.
+    if (pApp && pApp->GetGame())
+        return lastIcons;
+
+    if (const auto pMutator = HID::GetManager()->GetUser(in_userId)->GetMutator())
+    {
+        if (pMutator->GetVendor() == HID::PeripheralVendor::PlayStation)
+            return lastIcons = EControllerIcons::PlayStation;
+    }
+
+    return lastIcons = EControllerIcons::Xbox;
 }
-

@@ -27,7 +27,7 @@
         },
         {
             "name": "x64-Clang-Debug",
-            "displayName": "Debug",
+            "displayName": "Debug (x64)",
             "inherits": "windows-base",
             "architecture": {
                 "value": "x64",
@@ -43,7 +43,7 @@
         },
         {
             "name": "x64-Clang-RelWithDebInfo",
-            "displayName": "RelWithDebInfo",
+            "displayName": "RelWithDebInfo (x64)",
             "inherits": "x64-Clang-Debug",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
@@ -51,10 +51,49 @@
         },
         {
             "name": "x64-Clang-Release",
-            "displayName": "Release",
+            "displayName": "Release (x64)",
             "inherits": "x64-Clang-Debug",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_INTERPROCEDURAL_OPTIMIZATION": true
+            }
+        },
+        {
+            "name": "arm64-Clang-Debug",
+            "displayName": "Debug (ARM64)",
+            "inherits": "windows-base",
+            "architecture": {
+                "value": "arm64",
+                "strategy": "external"
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_C_COMPILER_TARGET": "arm64-pc-windows-msvc",
+                "CMAKE_CXX_COMPILER_TARGET": "arm64-pc-windows-msvc",
+                "VCPKG_TARGET_TRIPLET": {
+                    "value": "arm64-windows-static",
+                    "type": "STRING"
+                }
+            }
+        },
+        {
+            "name": "arm64-Clang-RelWithDebInfo",
+            "displayName": "RelWithDebInfo (ARM64)",
+            "inherits": "arm64-Clang-Debug",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "CMAKE_C_COMPILER_TARGET": "arm64-pc-windows-msvc",
+                "CMAKE_CXX_COMPILER_TARGET": "arm64-pc-windows-msvc"
+            }
+        },
+        {
+            "name": "arm64-Clang-Release",
+            "displayName": "Release (ARM64)",
+            "inherits": "arm64-Clang-Debug",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_C_COMPILER_TARGET": "arm64-pc-windows-msvc",
+                "CMAKE_CXX_COMPILER_TARGET": "arm64-pc-windows-msvc",
                 "CMAKE_INTERPROCEDURAL_OPTIMIZATION": true
             }
         },
@@ -68,10 +107,6 @@
                 "CMAKE_TOOLCHAIN_FILE": {
                     "value": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
                     "type": "FILEPATH"
-                },
-                "VCPKG_TARGET_TRIPLET": {
-                    "value": "x64-linux",
-                    "type": "STRING"
                 },
                 "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "${sourceDir}/toolchains/linux-clang.cmake"
             },
@@ -125,7 +160,7 @@
                     "value": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
                     "type": "FILEPATH"
                 },
-                "CMAKE_OSX_DEPLOYMENT_TARGET": "13.0"
+                "CMAKE_OSX_DEPLOYMENT_TARGET": "15.0"
             },
             "environment": {
                 "VCPKG_ROOT": "${sourceDir}/thirdparty/vcpkg"

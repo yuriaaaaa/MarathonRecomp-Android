@@ -1,4 +1,5 @@
 #include "options_menu.h"
+#include <apu/audio.h>
 #include <locale/locale.h>
 #include <patches/aspect_ratio_patches.h>
 #include <patches/audio_patches.h>
@@ -256,7 +257,7 @@ void DrawSelectionArrows(ImVec2 min, ImVec2 max, bool isSelected)
     auto arrowOffsetXMin = Scale(30, true);
     auto arrowOffsetXMax = Scale(20, true);
 
-    auto arrowOffsetX = Lerp(arrowOffsetXMin, arrowOffsetXMax, sin(motionTime * M_PI));
+    auto arrowOffsetX = Lerp(arrowOffsetXMin, arrowOffsetXMax, sin(motionTime * std::numbers::pi));
     auto arrowOffsetY = Scale(10, true);
 
     auto arrowLeftOffsetX = s_isLeftArrowMotion ? arrowOffsetX : arrowOffsetXMin;
@@ -513,6 +514,7 @@ static void DrawOption
                     if (config->Value != s_oldValue)
                     {
                         VideoConfigValueChangedCallback(config);
+                        XAudioConfigValueChangedCallback(config);
 
                         if (config->ApplyCallback)
                             config->ApplyCallback(config);
@@ -532,13 +534,18 @@ static void DrawOption
                 {
                     config->Value = s_oldValue;
 
-                    VideoConfigValueChangedCallback(config);
+                    // Don't run callbacks if Window Size change is cancelled.
+                    if (static_cast<void*>(config) != &Config::WindowSize)
+                    {
+                        VideoConfigValueChangedCallback(config);
+                        XAudioConfigValueChangedCallback(config);
 
-                    if (config->Callback)
-                        config->Callback(config);
+                        if (config->Callback)
+                            config->Callback(config);
 
-                    if (config->ApplyCallback)
-                        config->ApplyCallback(config);
+                        if (config->ApplyCallback)
+                            config->ApplyCallback(config);
+                    }
                 }
 
                 OptionsMenu::SetFlowState(OptionsMenuFlowState::OptionCursor);
@@ -555,6 +562,7 @@ static void DrawOption
                     config->MakeDefault();
 
                     VideoConfigValueChangedCallback(config);
+                    XAudioConfigValueChangedCallback(config);
 
                     if (config->Callback)
                         config->Callback(config);
@@ -618,7 +626,7 @@ static void DrawOption
 
                     if (fastIncrement)
                     {
-                        s_fastIncrementHoldTime += App::s_deltaTime;
+                        s_fastIncrementHoldTime += AppMarathonRecomp::ms_DeltaTime;
                     }
                     else
                     {
@@ -728,13 +736,13 @@ static void DrawOption
             }
             else
             {
-                auto displayModes = GameWindow::GetDisplayModes();
+                const auto& windowModes = GameWindow::s_windowModes;
 
-                if (config->Value >= 0 && config->Value < displayModes.size())
+                if (config->Value >= 0 && config->Value < windowModes.size())
                 {
-                    auto& displayMode = displayModes[config->Value];
+                    const auto& windowMode = windowModes[config->Value];
 
-                    valueText = fmt::format("{}x{}", displayMode.w, displayMode.h);
+                    valueText = fmt::format("{}x{}", windowMode.w, windowMode.h);
                 }
                 else
                 {
@@ -821,17 +829,18 @@ static void DrawOptions(ImVec2 min, ImVec2 max)
         case OptionsMenuCategory::Input:
             DrawOption(rowCount++, &Config::HorizontalCamera, true);
             DrawOption(rowCount++, &Config::VerticalCamera, true);
+            DrawOption(rowCount++, &Config::MouseSensitivity, true, nullptr, 0.01f, 0.5f, 1.0f);
+            DrawOption(rowCount++, &Config::MouseAutoCenter, true);
             DrawOption(rowCount++, &Config::AllowBackgroundInput, true);
             DrawOption(rowCount++, &Config::ControllerIcons, !OptionsMenu::s_isPause, cmnReason);
             DrawOption(rowCount++, &Config::LightDash, true, nullptr, ENUM_VALUE(ELightDash), false, true);
-            DrawOption(rowCount++, &Config::SlidingAttack, true, nullptr, ENUM_VALUE(ESlidingAttack), false, true);
             break;
 
         case OptionsMenuCategory::Audio:
             DrawOption(rowCount++, &Config::MasterVolume, true);
             DrawOption(rowCount++, &Config::MusicVolume, true);
             DrawOption(rowCount++, &Config::EffectsVolume, true);
-            DrawOption(rowCount++, &Config::ChannelConfiguration, !OptionsMenu::s_isPause, cmnReason);
+            DrawOption(rowCount++, &Config::ChannelConfiguration, true);
             DrawOption(rowCount++, &Config::MuteOnFocusLost, true);
             DrawOption(rowCount++, &Config::MusicAttenuation, AudioPatches::CanAttenuate(), &Localise("Options_Desc_OSNotSupported"));
             break;
@@ -840,7 +849,7 @@ static void DrawOptions(ImVec2 min, ImVec2 max)
         {
             DrawOption(rowCount++, &Config::WindowSize, !Config::Fullscreen,
                 &Localise("Options_Desc_NotAvailableFullscreen"),
-                0, 0, (int)GameWindow::GetDisplayModes().size() - 1, false);
+                0, 0, (int)GameWindow::s_windowModes.size() - 1, false);
 
             auto displayCount = GameWindow::GetDisplayCount();
             auto canChangeMonitor = Config::Fullscreen && displayCount > 1;
@@ -854,10 +863,10 @@ static void DrawOptions(ImVec2 min, ImVec2 max)
             DrawOption(rowCount++, &Config::ResolutionScale, true, nullptr, 0.25f, 1.0f, 2.0f);
             DrawOption(rowCount++, &Config::Fullscreen, true);
             DrawOption(rowCount++, &Config::VSync, true);
-            DrawOption(rowCount++, &Config::FPS, true, nullptr, FPS_MIN, 120, FPS_MAX);
+            // TODO DrawOption(rowCount++, &Config::FPS, true, nullptr, FPS_MIN, 120, FPS_MAX);
             DrawOption(rowCount++, &Config::Brightness, true);
-            DrawOption(rowCount++, &Config::AntiAliasing, false, devReason);                           // TODO: implement MSAA.          DrawOption(rowCount++, &Config::AntiAliasing, Config::AntiAliasing.InaccessibleValues.size() != 3, &Localise("Options_Desc_NotAvailableHardware"));
-            DrawOption(rowCount++, &Config::TransparencyAntiAliasing, false, devReason);               // TODO: implement MSAA.          DrawOption(rowCount++, &Config::TransparencyAntiAliasing, Config::AntiAliasing != EAntiAliasing::Off, &Localise("Options_Desc_NotAvailableMSAA"));
+            DrawOption(rowCount++, &Config::AntiAliasing, Config::AntiAliasing.InaccessibleValues.size() != 3, &Localise("Options_Desc_NotAvailableHardware"));
+            DrawOption(rowCount++, &Config::TransparencyAntiAliasing, Config::AntiAliasing != EAntiAliasing::Off, &Localise("Options_Desc_NotAvailableMSAA"));
             DrawOption(rowCount++, &Config::ShadowResolution, true);
             DrawOption(rowCount++, &Config::ReflectionResolution, true);
             DrawOption(rowCount++, &Config::RadialBlur, true);
@@ -874,9 +883,7 @@ static void DrawOptions(ImVec2 min, ImVec2 max)
                 if (def->GetSection() != "Codes")
                     continue;
 
-                def->SetHidden(false);
-
-                DrawOption(rowCount++, (ConfigDef<bool, true>*)def, true);
+                DrawOption(rowCount++, reinterpret_cast<ConfigDef<bool>*>(def), true);
             }
 
             break;
@@ -927,7 +934,7 @@ static void DrawContainer(ImVec2 min, ImVec2 max)
 
 void OptionsMenu::Draw()
 {
-    if (!s_isVisible)
+    if (!s_isVisible || !AppMarathonRecomp::ms_RenderUI)
     {
         if (g_isClosingButtonWindow)
         {
@@ -941,7 +948,7 @@ void OptionsMenu::Draw()
     auto* drawList = ImGui::GetBackgroundDrawList();
     auto& res = ImGui::GetIO().DisplaySize;
 
-    ImVec2 min = { g_horzCentre + g_aspectRatioNarrowMargin, g_vertCentre };
+    ImVec2 min = { g_horzCentre, g_vertCentre };
     ImVec2 max = { res.x - min.x, res.y - min.y };
 
     auto alphaMotionTime = s_isPause ? ComputeLinearMotion(g_stateTime, 0, 10, s_state == OptionsMenuState::Closing) : 0.0;
@@ -986,41 +993,41 @@ void OptionsMenu::Draw()
         {
             if (s_commonMenu.IsOpen())
             {
-                for (auto& spInputManager : App::s_pApp->m_pDoc->m_vspInputManagers)
+                for (auto& spInputManager : AppMarathonRecomp::GetInstance()->m_pDoc->m_InputManagers)
                 {
-                    auto& rPadState = spInputManager->m_PadState;
+                    auto& rPadState = spInputManager->PadState;
 
-                    if (rPadState.IsDown(Sonicteam::SoX::Input::KeyState_DPadUp) || -rPadState.LeftStickVertical > 0.5f)
+                    if (rPadState.IsDown(Sonicteam::SoX::Input::PadButton_DPadUp) || -rPadState.LeftStickY > 0.5f)
                         upIsHeld = true;
 
                     if (!g_upWasHeld && upIsHeld)
                         g_up = true;
 
-                    if (rPadState.IsDown(Sonicteam::SoX::Input::KeyState_DPadDown) || -rPadState.LeftStickVertical < -0.5f)
+                    if (rPadState.IsDown(Sonicteam::SoX::Input::PadButton_DPadDown) || -rPadState.LeftStickY < -0.5f)
                         downIsHeld = true;
 
                     if (!g_downWasHeld && downIsHeld)
                         g_down = true;
 
-                    if (rPadState.IsDown(Sonicteam::SoX::Input::KeyState_DPadLeft) || -rPadState.LeftStickHorizontal > 0.5f)
+                    if (rPadState.IsDown(Sonicteam::SoX::Input::PadButton_DPadLeft) || -rPadState.LeftStickX > 0.5f)
                         leftIsHeld = true;
 
                     if (!g_leftWasHeld && leftIsHeld)
                         g_left = true;
 
-                    if (rPadState.IsDown(Sonicteam::SoX::Input::KeyState_DPadRight) || -rPadState.LeftStickHorizontal < -0.5f)
+                    if (rPadState.IsDown(Sonicteam::SoX::Input::PadButton_DPadRight) || -rPadState.LeftStickX < -0.5f)
                         rightIsHeld = true;
 
                     if (!g_rightWasHeld && rightIsHeld)
                         g_right = true;
 
-                    if (rPadState.IsPressed(Sonicteam::SoX::Input::KeyState_A))
+                    if (rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_South))
                         g_isAccepted = true;
 
-                    if (rPadState.IsPressed(Sonicteam::SoX::Input::KeyState_B))
+                    if (rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_East))
                         g_isDeclined = true;
 
-                    if (rPadState.IsPressed(Sonicteam::SoX::Input::KeyState_X))
+                    if (rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_West))
                         g_isReset = true;
                 }
             }
@@ -1064,7 +1071,7 @@ void OptionsMenu::Draw()
                     );
 
                     // Play cursor intro animation.
-                    s_pMainMenuTask->m_pHUDMainMenu->ProcessMessage(msgSetCursor.get());
+                    s_pMainMenuTask->m_spHUDMainMenu->ProcessMessage(msgSetCursor.get());
 
                     guest_stack_var<Sonicteam::Message::HUDMainMenu::MsgTransition> msgTransition
                     (
@@ -1072,7 +1079,7 @@ void OptionsMenu::Draw()
                     );
 
                     // Play options -> main menu transition.
-                    s_pMainMenuTask->m_pHUDMainMenu->ProcessMessage(msgTransition.get());
+                    s_pMainMenuTask->m_spHUDMainMenu->ProcessMessage(msgTransition.get());
 
                     s_isProcessedMessages = true;
                 }
@@ -1108,7 +1115,7 @@ void OptionsMenu::Draw()
             {
                 if (s_restartMessageResult == 0)
                 {
-                    Fader::FadeOut(1, []() { App::Restart({ "--use-cwd --skip-logos" }); });
+                    Fader::FadeOut(1, []() { AppMarathonRecomp::Restart({ "--use-cwd", "--skip-logos" }); });
                     s_restartFaderBegun = true;
                 }
                 else

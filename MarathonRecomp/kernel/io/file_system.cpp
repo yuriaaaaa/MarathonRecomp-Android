@@ -1,12 +1,10 @@
-#include "file_system.h"
 #include <cpu/guest_thread.h>
-#include <cstdio>
+#include <kernel/function.h>
+#include <kernel/io/file_system.h>
 #include <kernel/xam.h>
 #include <kernel/xdm.h>
-#include <kernel/function.h>
 #include <mod/mod_loader.h>
 #include <os/logger.h>
-#include <user/config.h>
 #include <user/paths.h>
 #include <stdafx.h>
 
@@ -81,10 +79,8 @@ struct FindHandle : KernelObject
     }
 };
 
-#ifdef __ANDROID__
-std::mutex g_androidMissingFileMutex;
-std::string g_androidMissingFile;
-#endif
+std::mutex g_missingFileMutex;
+std::string g_missingFile;
 
 FileHandle* XCreateFileA
 (
@@ -124,16 +120,6 @@ FileHandle* XCreateFileA
 
     if (!fileStream.is_open())
     {
-#ifdef __ANDROID__
-        // Android port: say which file is missing. A missing file usually ends in the
-        // game's "disc unreadable" error, which XamShowDirtyDiscErrorUI reports by name.
-        if (!(dwDesiredAccess & GENERIC_WRITE))
-        {
-            LOGFN_ERROR("Can't open {} (looked for {})", lpFileName, reinterpret_cast<const char*>(filePath.u8string().c_str()));
-            std::lock_guard lock(g_androidMissingFileMutex);
-            g_androidMissingFile = lpFileName;
-        }
-#endif
 #ifdef _WIN32
         GuestThread::SetLastError(GetLastError());
 #else
@@ -151,6 +137,15 @@ FileHandle* XCreateFileA
             break;
         }
 #endif
+        // Say which file is missing. A missing file usually ends in the game's
+        // "disc unreadable" error, which XamShowDirtyDiscErrorUI reports by name.
+        if (!(dwDesiredAccess & GENERIC_WRITE))
+        {
+            LOGFN_ERROR("Can't open {} (looked for {})", lpFileName, reinterpret_cast<const char*>(filePath.u8string().c_str()));
+            std::lock_guard lock(g_missingFileMutex);
+            g_missingFile = lpFileName;
+        }
+
         return GetInvalidKernelObject<FileHandle>();
     }
 
@@ -402,12 +397,7 @@ uint32_t XWriteFile(FileHandle* hFile, const void* lpBuffer, uint32_t nNumberOfB
 
 std::filesystem::path FileSystem::ResolvePath(const std::string_view& path, bool checkForMods)
 {
-#ifdef __ANDROID__
-    // (Upstream passes "Game" as the format string, so it never printed the path.)
-    LOGF_UTILITY("{}", path);
-#else
-    LOGF_UTILITY("Game", "Loading file: \"{}\"", path.data());
-#endif
+    LOGF_UTILITY("Resolving file: \"{}\"", path.data());
     if (checkForMods)
     {
         std::filesystem::path resolvedPath = ModLoader::ResolvePath(path);
@@ -415,14 +405,7 @@ std::filesystem::path FileSystem::ResolvePath(const std::string_view& path, bool
         if (!resolvedPath.empty())
         {
             if (ModLoader::s_isLogTypeConsole)
-            {
-#ifdef __ANDROID__
-                // (LOGF_UTILITY takes the format first; upstream's call only printed "Mod Loader".)
-                LOGFN_UTILITY("Mod Loader: {} -> {}", path, reinterpret_cast<const char*>(resolvedPath.u8string().c_str()));
-#else
-                LOGF_UTILITY("Mod Loader", "Loading file: \"{}\"", reinterpret_cast<const char*>(resolvedPath.u8string().c_str()));
-#endif
-            }
+                LOGF_UTILITY("Replacing with modded file: \"{}\"", reinterpret_cast<const char*>(resolvedPath.u8string().c_str()));
 
             return resolvedPath;
         }
@@ -456,15 +439,12 @@ std::filesystem::path FileSystem::ResolvePath(const std::string_view& path, bool
     return std::u8string_view((const char8_t*)builtPath.c_str());
 }
 
-GUEST_FUNCTION_HOOK(sub_82537400, XCreateFileA); // replaced
-GUEST_FUNCTION_HOOK(sub_826FD090, XGetFileSizeA); // replaced
-GUEST_FUNCTION_HOOK(sub_826FDC88, XGetFileSizeExA); // replaced
-GUEST_FUNCTION_HOOK(sub_82537118, XReadFile); // replaced
-GUEST_FUNCTION_HOOK(sub_825372B8, XSetFilePointer); // replaced
-// GUEST_FUNCTION_HOOK(sub_831CE888, XSetFilePointerEx);
-GUEST_FUNCTION_HOOK(sub_826F2570, XFindFirstFileA); // replaced
-GUEST_FUNCTION_HOOK(sub_826FD2B8, XFindNextFileA); // replaced
-// GUEST_FUNCTION_HOOK(sub_831CDF40, XReadFileEx);
-GUEST_FUNCTION_HOOK(sub_826FD250, XGetFileAttributesA); // replaced
-// GUEST_FUNCTION_HOOK(sub_831CE3F8, XCreateFileA);
-GUEST_FUNCTION_HOOK(sub_826FCBD0, XWriteFile); // replaced
+GUEST_FUNCTION_HOOK(sub_82537400, XCreateFileA);
+GUEST_FUNCTION_HOOK(sub_826FD090, XGetFileSizeA);
+GUEST_FUNCTION_HOOK(sub_826FDC88, XGetFileSizeExA);
+GUEST_FUNCTION_HOOK(sub_82537118, XReadFile);
+GUEST_FUNCTION_HOOK(sub_825372B8, XSetFilePointer);
+GUEST_FUNCTION_HOOK(sub_826F2570, XFindFirstFileA);
+GUEST_FUNCTION_HOOK(sub_826FD2B8, XFindNextFileA);
+GUEST_FUNCTION_HOOK(sub_826FD250, XGetFileAttributesA);
+GUEST_FUNCTION_HOOK(sub_826FCBD0, XWriteFile);

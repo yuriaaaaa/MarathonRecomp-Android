@@ -3,6 +3,7 @@
 #include <patches/aspect_ratio_patches.h>
 #include <gpu/imgui/imgui_snapshot.h>
 #include <gpu/video.h>
+#include <hid/peripheral/mouse.h>
 #include <hid/hid.h>
 #include <locale/locale.h>
 #include <ui/imgui_utils.h>
@@ -37,7 +38,7 @@ class SDLEventListenerForMessageWindow : public SDLEventListener
 public:
     bool OnSDLEvent(SDL_Event* event) override
     {
-        if (App::s_isInit || !MessageWindow::s_isVisible || !hid::IsInputAllowed())
+        if (AppMarathonRecomp::GetInstance() || !MessageWindow::s_isVisible || !HID::IsInputAllowed())
             return false;
 
         constexpr float axisValueRange = 32767.0f;
@@ -47,9 +48,9 @@ public:
 
         switch (event->type)
         {
-            case SDL_KEYDOWN:
+            case SDL_EVENT_KEY_DOWN:
             {
-                switch (event->key.keysym.scancode)
+                switch (event->key.scancode)
                 {
                     case SDL_SCANCODE_UP:
                         g_joypadAxis.y = 1.0f;
@@ -72,7 +73,7 @@ public:
                 break;
             }
 
-            case SDL_MOUSEBUTTONDOWN:
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
             {
                 // Only accept left mouse button.
                 if (event->button.button != SDL_BUTTON_LEFT)
@@ -87,23 +88,24 @@ public:
                 break;
             }
 
-            case SDL_CONTROLLERBUTTONDOWN:
+            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
             {
-                switch (event->cbutton.button)
+                switch (event->gbutton.button)
                 {
-                    case SDL_CONTROLLER_BUTTON_DPAD_UP:
+                    case SDL_GAMEPAD_BUTTON_DPAD_UP:
                         g_joypadAxis = { 0.0f, 1.0f };
                         break;
 
-                    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+                    case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
                         g_joypadAxis = { 0.0f, -1.0f };
                         break;
 
-                    case SDL_CONTROLLER_BUTTON_A:
+                    case SDL_GAMEPAD_BUTTON_SOUTH:
+                    case SDL_GAMEPAD_BUTTON_WEST:
                         g_isAccepted = true;
                         break;
 
-                    case SDL_CONTROLLER_BUTTON_B:
+                    case SDL_GAMEPAD_BUTTON_EAST:
                         g_isDeclined = true;
                         break;
                 }
@@ -111,19 +113,19 @@ public:
                 break;
             }
 
-            case SDL_CONTROLLERAXISMOTION:
+            case SDL_EVENT_GAMEPAD_AXIS_MOTION:
             {
-                if (event->caxis.axis < 2)
+                if (event->gaxis.axis < 2)
                 {
-                    float newAxisValue = -(event->caxis.value / axisValueRange);
-                    bool sameDirection = (newAxisValue * g_joypadAxis[event->caxis.axis]) > 0.0f;
-                    bool wasInRange = abs(g_joypadAxis[event->caxis.axis]) > axisTapRange;
+                    float newAxisValue = -(event->gaxis.value / axisValueRange);
+                    bool sameDirection = (newAxisValue * g_joypadAxis[event->gaxis.axis]) > 0.0f;
+                    bool wasInRange = abs(g_joypadAxis[event->gaxis.axis]) > axisTapRange;
                     bool isInRange = abs(newAxisValue) > axisTapRange;
 
                     if (sameDirection && !wasInRange && isInRange)
-                        tapDirection[event->caxis.axis] = newAxisValue;
+                        tapDirection[event->gaxis.axis] = newAxisValue;
 
-                    g_joypadAxis[event->caxis.axis] = newAxisValue;
+                    g_joypadAxis[event->gaxis.axis] = newAxisValue;
                 }
 
                 break;
@@ -160,7 +162,7 @@ void DrawButton(int rowIndex, float yOffset, float yPadding, float width, float 
     auto textSize = g_pFntRodin->CalcTextSizeA(g_fntRodinSize, FLT_MAX, 0, text.c_str());
 
     // Show low quality text in-game.
-    if (App::s_isInit)
+    if (AppMarathonRecomp::GetInstance())
         SetShaderModifier(IMGUI_SHADER_MODIFIER_LOW_QUALITY_TEXT);
 
     DrawTextBasic
@@ -173,17 +175,24 @@ void DrawButton(int rowIndex, float yOffset, float yPadding, float width, float 
     );
 
     // Reset the shader modifier.
-    if (App::s_isInit)
+    if (AppMarathonRecomp::GetInstance())
         SetShaderModifier(IMGUI_SHADER_MODIFIER_NONE);
 }
 
 static void ResetSelection()
 {
-    /* Always use -1 for mouse input to prevent the selection
-       cursor from erroneously appearing where it shouldn't. */
-    g_selectedRowIndex = hid::g_inputDevice == hid::EInputDevice::Mouse
-        ? -1
-        : g_defaultButtonIndex;
+    g_selectedRowIndex = g_defaultButtonIndex;
+
+    if (!AppMarathonRecomp::GetInstance())
+    {
+        if (const auto pMutator = HID::GetManager()->GetUser(0)->GetMutator())
+        {
+            // Always use -1 for mouse input to prevent the selection
+            // cursor from erroneously appearing where it shouldn't.
+            if (pMutator->GetType() == HID::PeripheralType::Mouse)
+                g_selectedRowIndex = -1;
+        }
+    }
 
     g_upWasHeld = false;
     g_downWasHeld = false;
@@ -194,7 +203,7 @@ static void ResetSelection()
 
 void MessageWindow::Draw()
 {
-    if (!s_isVisible)
+    if (!s_isVisible || !AppMarathonRecomp::ms_RenderUI)
         return;
 
     if (g_isClosing && (ImGui::GetTime() - g_time) > (1.0 / 60.0) * 30.0)
@@ -205,32 +214,38 @@ void MessageWindow::Draw()
     }
 
     auto drawList = ImGui::GetBackgroundDrawList();
-    auto isController = hid::IsInputDeviceController();
-    auto isKeyboard = hid::g_inputDevice == hid::EInputDevice::Keyboard;
+    auto peripheralType = HID::PeripheralType::Gamepad;
+
+    if (const auto pMutator = HID::GetManager()->GetUser(0)->GetMutator())
+        peripheralType = pMutator->GetType();
+
+    const auto pApp = AppMarathonRecomp::GetInstance();
 
     // Handle controller input when the game is booted.
-    if (App::s_isInit)
+    if (pApp)
     {
         // Always assume keyboard to prevent mouse from blocking control in-game.
-        isKeyboard = true;
+        peripheralType = HID::PeripheralType::Keyboard;
 
-        if (auto& spInputManager = App::s_pApp->m_pDoc->m_vspInputManagers[0])
+        if (auto& spInputManager = pApp->m_pDoc->m_InputManagers[0])
         {
-            auto& rPadState = spInputManager->m_PadState;
+            auto& rPadState = spInputManager->PadState;
 
-            g_joypadAxis.y = -rPadState.LeftStickVertical;
+            g_joypadAxis.y = -rPadState.LeftStickY;
 
-            if (rPadState.IsPressed(Sonicteam::SoX::Input::KeyState_DPadUp))
+            if (rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_DPadUp))
                 g_joypadAxis.y = 1.0f;
 
-            if (rPadState.IsPressed(Sonicteam::SoX::Input::KeyState_DPadDown))
+            if (rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_DPadDown))
                 g_joypadAxis.y = -1.0f;
 
-            g_isAccepted = rPadState.IsPressed(Sonicteam::SoX::Input::KeyState_A);
-            g_isDeclined = rPadState.IsPressed(Sonicteam::SoX::Input::KeyState_B);
+            g_isAccepted = rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_South) ||
+                           rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_West);
 
-            if (isKeyboard)
-                g_isAccepted = g_isAccepted || rPadState.IsPressed(Sonicteam::SoX::Input::KeyState_Start);
+            g_isDeclined = rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_East);
+
+            if (peripheralType == HID::PeripheralType::Keyboard)
+                g_isAccepted = g_isAccepted || rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_Start);
         }
     }
 
@@ -241,7 +256,7 @@ void MessageWindow::Draw()
     DrawWindow(msgMin, msgMax);
 
     // Use low quality text when the game is booted to not clash with existing UI.
-    if (App::s_isInit)
+    if (pApp)
         SetShaderModifier(IMGUI_SHADER_MODIFIER_LOW_QUALITY_TEXT);
 
     auto textMargin = Scale(270, true);
@@ -260,7 +275,7 @@ void MessageWindow::Draw()
     );
 
     // Reset the shader modifier.
-    if (App::s_isInit)
+    if (pApp)
         SetShaderModifier(IMGUI_SHADER_MODIFIER_LOW_QUALITY_TEXT);
 
     drawList->PopClipRect();
@@ -280,7 +295,7 @@ void MessageWindow::Draw()
     for (auto& button : g_buttons)
         DrawButton(rowCount++, windowMarginY, itemPadding, itemWidth, itemHeight, button);
 
-    if (isController || isKeyboard)
+    if (peripheralType == HID::PeripheralType::Gamepad || peripheralType == HID::PeripheralType::Keyboard)
     {
         auto upIsHeld = g_joypadAxis.y > 0.5f;
         auto downIsHeld = g_joypadAxis.y < -0.5f;
@@ -333,7 +348,7 @@ void MessageWindow::Draw()
             g_isDeclined = false;
         }
     }
-    else if (!App::s_isInit) // Only accept mouse input during installer.
+    else if (!pApp) // Only accept mouse input during installer.
     {
         auto clipRectMin = drawList->GetClipRectMin();
         auto clipRectMax = drawList->GetClipRectMax();

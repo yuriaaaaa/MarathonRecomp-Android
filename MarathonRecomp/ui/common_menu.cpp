@@ -2,6 +2,7 @@
 #include <patches/aspect_ratio_patches.h>
 #include <ui/black_bar.h>
 #include <ui/imgui_utils.h>
+#include <user/config.h>
 #include <app.h>
 
 static constexpr double ANIMATION_DURATION = 10.0;
@@ -11,7 +12,7 @@ void CommonMenu::Draw()
     auto* drawList = ImGui::GetBackgroundDrawList();
     auto& res = ImGui::GetIO().DisplaySize;
 
-    if (App::s_isInit)
+    if (AppMarathonRecomp::GetInstance())
         SetShaderModifier(IMGUI_SHADER_MODIFIER_LOW_QUALITY_TEXT);
 
     ImVec2 min = { g_horzCentre, g_vertCentre };
@@ -157,6 +158,8 @@ void CommonMenu::Draw()
 
     if (ShowDescription)
     {
+        auto interpData = GetHidInterpTextData();
+
         auto textCoverCornerUVs = PIXELS_TO_UV_COORDS(1024, 1024, 801, 400, 150, 150);
         auto textCoverCornerExtendUVs = PIXELS_TO_UV_COORDS(1024, 1024, 801, 400, 125, 150);
         auto textCoverCentreUVs = PIXELS_TO_UV_COORDS(1024, 1024, 950, 400, 50, 150);
@@ -188,7 +191,7 @@ void CommonMenu::Draw()
         {
             auto descFadeScale = Scale(20, true);
             auto descFontSize = Scale(Config::Language == ELanguage::Japanese ? 28 : 27, true);
-            auto descSize = g_pFntRodin->CalcTextSizeA(descFontSize, FLT_MAX, 0.0f, Description.data());
+            auto descSize = MeasureInterpolatedText(g_pFntRodin, g_fntRodinSize, Description.data(), &interpData);
 
             ImVec2 descBoundsMin = { textCoverCentreMin.x - Scale(18, true), textCoverCentreMin.y + Scale(20, true) };
             ImVec2 descBoundsMax = { textCoverCentreMax.x + Scale(18, true), textCoverCentreMax.y - Scale(90, true) };
@@ -213,7 +216,7 @@ void CommonMenu::Draw()
                     if (fabs(horz) > 0.25f)
                     {
                         m_isDescManualScrolling = true;
-                        m_descScrollOffset += horz * descScrollSpeed * App::s_deltaTime;
+                        m_descScrollOffset += horz * descScrollSpeed * AppMarathonRecomp::ms_DeltaTime;
                     }
                     else if (m_isDescManualScrolling && fabs(horz) <= 0.25f)
                     {
@@ -227,7 +230,7 @@ void CommonMenu::Draw()
                     {
                         if (!m_isDescScrolling)
                         {
-                            m_descScrollTimer += App::s_deltaTime;
+                            m_descScrollTimer += AppMarathonRecomp::ms_DeltaTime;
 
                             if (m_descScrollTimer >= descScrollDelay)
                                 m_isDescScrolling = true;
@@ -235,7 +238,7 @@ void CommonMenu::Draw()
 
                         if (m_isDescScrolling)
                         {
-                            m_descScrollOffset += descScrollSpeed * m_descScrollDirection * App::s_deltaTime;
+                            m_descScrollOffset += descScrollSpeed * m_descScrollDirection * AppMarathonRecomp::ms_DeltaTime;
 
                             if (m_descScrollOffset >= descScrollMax)
                             {
@@ -274,10 +277,10 @@ void CommonMenu::Draw()
 
             // Draw previous description fading out.
             if (!m_isClosing && !m_previousDesc.empty())
-                drawList->AddText(g_pFntRodin, descFontSize, m_previousDescPos, IM_COL32(255, 255, 255, Lerp(255, 0, descAlphaMotionTime)), m_previousDesc.data());
+                DrawInterpolatedText(g_pFntRodin, descFontSize, m_previousDescPos, IM_COL32(255, 255, 255, Lerp(255, 0, descAlphaMotionTime)), m_previousDesc.data(), &interpData);
 
             // Draw description.
-            drawList->AddText(g_pFntRodin, descFontSize, m_descPos, IM_COL32(255, 255, 255, Lerp(0, 255, descAlphaMotionTime)), Description.data());
+            DrawInterpolatedText(g_pFntRodin, descFontSize, m_descPos, IM_COL32(255, 255, 255, Lerp(0, 255, descAlphaMotionTime)), Description.data(), &interpData);
 
             // Draw left text cover.
             drawList->AddImage(g_upTexMainMenu1.get(), { 0.0f, textCoverCornerLeftMin.y }, { textCoverCornerLeftMin.x + textCoverCornerUVCompensation, textCoverCornerLeftMax.y }, GET_UV_COORDS(textCoverCornerExtendUVs), textCoverColour);
@@ -295,13 +298,12 @@ void CommonMenu::Draw()
             // Draw blank text cover.
             drawList->AddRectFilled({ 0.0f, textCoverCornerLeftMin.y }, { res.x, textCoverCornerLeftMax.y }, textCoverColour);
         }
+
+        if (ReduceDraw)
+            drawList->PopClipRect();
     }
 
-    if (ReduceDraw)
-    {
-        drawList->PopClipRect();
-    }
-    else
+    if (!ReduceDraw)
     {
         auto bottomPlateUVs = PIXELS_TO_UV_COORDS(1024, 1024, 1, -17, 700, 145);
         auto bottomPlateStretchUVs = PIXELS_TO_UV_COORDS(1024, 1024, 1, -17, 128, 145);
@@ -345,7 +347,7 @@ void CommonMenu::Draw()
         }
     }
 
-    if (App::s_isInit)
+    if (AppMarathonRecomp::GetInstance())
         SetShaderModifier(IMGUI_SHADER_MODIFIER_NONE);
 
     if (ShowVersionString)
@@ -356,7 +358,7 @@ void CommonMenu::Draw()
     }
 
     // Draw faded letterbox at narrow aspect ratios.
-    if (g_aspectRatio < NARROW_ASPECT_RATIO)
+    if (g_aspectRatio < NARROW_ASPECT_RATIO_MAIN_MENU)
     {
         BlackBar::Show(true);
         BlackBar::SetBorderMargin(Scale(BlackBar::ms_MenuBorderMargin, true));

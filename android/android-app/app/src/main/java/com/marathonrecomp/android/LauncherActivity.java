@@ -235,7 +235,7 @@ public class LauncherActivity extends Activity {
                             .setTitle("Mods and patches couldn't be prepared")
                             .setMessage(String.valueOf(e.getMessage()))
                             .setPositiveButton("Start without them", (d, w) -> {
-                                new File(ROOT, "user/cpkredir.ini").delete();
+                                new File(Folders.USER, "cpkredir.ini").delete();
                                 ModManager.XEX_PATCHES.delete();
                                 launch(args);
                             })

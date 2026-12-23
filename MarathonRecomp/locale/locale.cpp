@@ -512,23 +512,23 @@ std::unordered_map<std::string_view, std::unordered_map<ELanguage, std::string>>
     {
         "Installer_Step_RequiredSpace",
         {
-            { ELanguage::English,  "Required space: %2.2f GiB" },
-            { ELanguage::Japanese, "必要な容量: %2.2f GiB" },
-            { ELanguage::German,   "Benötigter Speicherplatz:\n%2.2f GiB\n" },
-            { ELanguage::French,   "Espace nécessaire : %2.2f Gio" },
-            { ELanguage::Spanish,  "Espacio necesario: %2.2f GiB" },
-            { ELanguage::Italian,  "Spazio necessario: %2.2f GiB" }
+            { ELanguage::English,  "Required space: %s" },
+            { ELanguage::Japanese, "必要な容量: %s" },
+            { ELanguage::German,   "Benötigter Speicherplatz:\n%s\n" },
+            { ELanguage::French,   "Espace nécessaire : %s" },
+            { ELanguage::Spanish,  "Espacio necesario: %s" },
+            { ELanguage::Italian,  "Spazio necessario: %s" }
         }
     },
     {
         "Installer_Step_AvailableSpace",
         {
-            { ELanguage::English,  "Available space: %2.2f GiB" },
-            { ELanguage::Japanese, "使用可能な容量: %2.2f GiB" },
-            { ELanguage::German,   "Verfügbarer Speicherplatz:\n%2.2f GiB\n" },
-            { ELanguage::French,   "Espace disponible : %2.2f Gio" },
-            { ELanguage::Spanish,  "Espacio disponible: %2.2f GiB" },
-            { ELanguage::Italian,  "Spazio disponibile: %2.2f GiB" }
+            { ELanguage::English,  "Available space: %s" },
+            { ELanguage::Japanese, "使用可能な容量: %s" },
+            { ELanguage::German,   "Verfügbarer Speicherplatz:\n%s\n" },
+            { ELanguage::French,   "Espace disponible : %s" },
+            { ELanguage::Spanish,  "Espacio disponible: %s" },
+            { ELanguage::Italian,  "Spazio disponibile: %s" }
         }
     },
     {
@@ -727,12 +727,12 @@ std::unordered_map<std::string_view, std::unordered_map<ELanguage, std::string>>
     {
         "Title_Message_UpdateAvailable",
         {
-            { ELanguage::English,  "An update is available!\n\nWould you like to visit the\nreleases page to download it?" },
-            { ELanguage::Japanese, "アップデートが利用可能です\n\nリリースページにアクセスして\nダウンロードしますか？" },
-            { ELanguage::German,   "Ein Update ist verfügbar!\n\nMöchtest du die Release-Seite\nbesuchen um es herunterzuladen?" },
-            { ELanguage::French,   "Une mise à jour est disponible !\n\nVoulez-vous visiter la page\ndes mises à jour pour la\ntélécharger ?" },
-            { ELanguage::Spanish,  "¡Hay una actualización disponible!\n\n¿Quieres ir a la página\npara descargarla?" },
-            { ELanguage::Italian,  "È disponibile un aggiornamento!\n\nVuoi visitare la pagina releases\nper scaricarlo?" }
+            { ELanguage::English,  "An update is available!\nWould you like to visit the releases page\nto download it?" },
+            { ELanguage::Japanese, "アップデートが利用可能です\nリリースページにアクセスしてダウンロードしますか？" },
+            { ELanguage::German,   "Ein Update ist verfügbar!\nMöchtest du die Release-Seite besuchen um\nes herunterzuladen?" },
+            { ELanguage::French,   "Une mise à jour est disponible !\nVoulez-vous visiter la page des mises à jour pour\nla télécharger ?" },
+            { ELanguage::Spanish,  "¡Hay una actualización disponible!\n¿Quieres ir a la página para descargarla?" },
+            { ELanguage::Italian,  "È disponibile un aggiornamento!\nVuoi visitare la pagina releases per scaricarlo?" }
         }
     },
     {
@@ -769,25 +769,47 @@ std::unordered_map<std::string_view, std::unordered_map<ELanguage, std::string>>
         }
     },
     {
+        "IntegrityCheck_GameError",
+        {
+            { ELanguage::English,  "An error occurred while reading game data. The installed data will now be validated." },
+            { ELanguage::Japanese, "ゲームデータの読み込み中にエラーが発生しました。インストール済みのデータを検証します。" },
+            { ELanguage::German,   "Beim Einlesen der Spieldaten ist ein Fehler aufgetreten. Die installierten Daten werden nun überprüft." },
+            { ELanguage::French,   "Une erreur s'est produite lors de la lecture des données du jeu. Les données installées vont maintenant être validées." },
+            { ELanguage::Spanish,  "Se ha producido un error al leer los datos del juego. Se procederá a validar los datos instalados ahora." },
+            { ELanguage::Italian,  "Si è verificato un errore durante la lettura dei dati di gioco. I dati installati verranno verificati." }
+        }
+    },
+    {
+        "IntegrityCheck_DLCError",
+        {
+            { ELanguage::English,  "An error occurred while reading DLC data. The installed data will now be validated." },
+            { ELanguage::Japanese, "DLCデータの読み込み中にエラーが発生しました。インストール済みのデータを検証します。" },
+            { ELanguage::German,   "Beim Einlesen der DLC-Daten ist ein Fehler aufgetreten. Die installierten Daten werden nun überprüft." },
+            { ELanguage::French,   "Une erreur s'est produite lors de la lecture des données DLC. Les données installées vont maintenant être validées." },
+            { ELanguage::Spanish,  "Se ha producido un error al leer los datos del DLC. Se procederá a validar los datos instalados ahora." },
+            { ELanguage::Italian,  "Si è verificato un errore durante la lettura dei dati dei DLC. I dati installati verranno verificati." }
+        }
+    },
+    {
         "IntegrityCheck_Success",
         {
-            { ELanguage::English,  "Installation check has finished.\n\nAll files seem to be correct.\n\nThe game will now close. Remove the launch argument to play the game." },
-            { ELanguage::Japanese, "インストールチェックが終了しました\n\nすべてのファイルは正しいようです\n\nゲームは終了します、ゲームをプレイするには起動引数を削除してください" },
-            { ELanguage::German,   "Die Installation wurde überprüft.\n\nAlle Dateien scheinen korrekt zu sein.\n\nDas Spiel wird nun geschlossen. Entferne die Startoption, um das Spiel zu spielen." },
-            { ELanguage::French,   "La vérification de l'installation est terminée.\n\nTous les fichiers semblent corrects.\n\nL'application va maintenant se fermer. Retirez l'argument de lancement pour pouvoir lancer le jeu." },
-            { ELanguage::Spanish,  "La verificación de la instalación ha terminado.\n\nTodos los archivos parecen correctos.\n\nEl juego se cerrará ahora. Elimina el argumento de lanzamiento para jugar al juego." },
-            { ELanguage::Italian,  "La verifica dei file d'installazione è terminata.\n\nTutti i file sembrano corretti.\n\nIl gioco si chiuderà. Rimuovi l'argomento di avvio per poter giocare." }
+            { ELanguage::English,  "Installation check has passed.\n\nAll files seem to be correct. Please check your system if you are experiencing issues.\n\nThe game will now close." },
+            { ELanguage::Japanese, "インストールチェックに合格しました。\n\nすべてのファイルは正しいようです。問題が発生している場合は、システムを確認してください。\n\nこれでゲームは終了します。" },
+            { ELanguage::German,   "Die Installationsprüfung wurde erfolgreich abgeschlossen.\n\nAlle Dateien scheinen in Ordnung zu sein. Bitte überprüfen Sie Ihr System, falls Probleme auftreten sollten.\n\nDas Spiel wird nun geschlossen." },
+            { ELanguage::French,   "La vérification de l'installation s'est terminée avec succès. \n\nTous les fichiers semblent corrects. Veuillez vérifier votre système si vous rencontrez des problèmes.\n\nLe jeu va maintenant se fermer." },
+            { ELanguage::Spanish,  "La verificación de la instalación ha terminado.\n\nTodos los archivos parecen correctos. Por favor, revisa tu sistema si tienes problemas.\n\nEl juego se cerrará ahora." },
+            { ELanguage::Italian,  "Il controllo dell'installazione è stato superato.\n\nTutti i file sembrano essere corretti. Se riscontri dei problemi, controlla il tuo sistema.\n\nIl gioco verrà chiuso ora." }
         }
     },
     {
         "IntegrityCheck_Failed",
         {
-            { ELanguage::English,  "Installation check has failed.\n\nError: %s\n\nThe game will now close. Try reinstalling the game by using the --install launch argument." },
-            { ELanguage::Japanese, "インストールチェックに失敗しました\n\nエラー：%s\n\nゲームは終了します、--install 起動引数を使用してゲームを再インストールしてください" },
-            { ELanguage::German,   "Die Installationsprüfung ist fehlgeschlagen.\n\nFehler: %s\n\nDas Spiel wird nun geschlossen. Versuche das Spiel durch Verwendung der Startoption --install neu zu installieren." },
-            { ELanguage::French,   "La vérification de l'installation a échoué.\n\nErreur : %s\n\nL'application va maintenant se fermer. Essayez de réinstaller le jeu en utilisant l'argument de lancement --install." },
-            { ELanguage::Spanish,  "La verificación de la instalación ha fallado.\n\nError: %s\n\nEl juego se cerrará ahora. Intenta reinstalar el juego utilizando el argumento de lanzamiento --install." },
-            { ELanguage::Italian,  "La verifica dei file d'installazione non è andata a buon fine.\n\nErrore: %s\n\nIl gioco si chiuderà. Prova a reinstallare il gioco utilizzando l'argomento di avvio --install." }
+            { ELanguage::English,  "Installation check has failed.\n\nError: %s\n\nThe damaged files must be reinstalled.\n\nWould you like to launch the installer?" },
+            { ELanguage::Japanese, "インストールチェックに失敗しました。\n\nエラー： %s\n\n破損したファイルは再インストールする必要があります。\n\nインストーラーを起動しますか？" },
+            { ELanguage::German,   "Die Installationsprüfung ist fehlgeschlagen.\n\nFehler: %s\n\nDie beschädigten Dateien müssen neu installiert werden.\n\nMöchten Sie das Installationsprogramm starten?" },
+            { ELanguage::French,   "La vérification de l'installation a échoué.\n\nErreur : %s\n\nLes fichiers endommagés doivent être réinstallés.\n\nSouhaitez-vous lancer le programme d'installation ?" },
+            { ELanguage::Spanish,  "La verificación de la instalación ha fallado.\n\nError: %s\n\nLos archivos dañados deben ser reinstalados.\n\n¿Quieres iniciar el instalador?" },
+            { ELanguage::Italian,  "Il controllo dell'installazione è fallito.\n\nErrore: %s\n\nI file danneggiati dovranno essere reinstallati.\n\nVuoi aprire l'installatore?" }
         }
     },
     {
@@ -945,6 +967,27 @@ std::unordered_map<std::string_view, std::unordered_map<ELanguage, std::string>>
         }
     },
     {
+        "Common_Kibibyte",
+        {
+            { ELanguage::English, "%2.2f KiB" },
+            { ELanguage::French,  "%2.2f Kio" }
+        }
+    },
+    {
+        "Common_Mebibyte",
+        {
+            { ELanguage::English, "%2.2f MiB" },
+            { ELanguage::French,  "%2.2f Mio" }
+        }
+    },
+    {
+        "Common_Gibibyte",
+        {
+            { ELanguage::English, "%2.2f GiB" },
+            { ELanguage::French,  "%2.2f Gio" }
+        }
+    },
+    {
         "Button_Cancel",
         {
             { ELanguage::English, "${picture(button_b)}${locale(Common_Cancel)}" },
@@ -1003,6 +1046,53 @@ std::unordered_map<std::string_view, std::unordered_map<ELanguage, std::string>>
             { ELanguage::English, "${picture(button_y)}${locale(Achievements_Title)}  ${picture(button_b)}${locale(Common_Back)}" },
             { ELanguage::German,  "${picture(button_y)}${locale(Achievements_Title)}　　${picture(button_b)}${locale(Common_Back)}" },
             { ELanguage::Spanish, "${picture(button_y)} ${locale(Achievements_Title)}  ${picture(button_b)} ${locale(Common_Back)}" }
+        }
+    },
+    // The following messages are corrections made in the PS3 version, and should not be changed.
+    {
+        "PS3_msg_unlock_battle",
+        {
+            { ELanguage::English,  "Last Episode is now unlocked.\nPlease select the Episode from Single Player." },
+            { ELanguage::Japanese, "ラストエピソードが遊べるようになりました！\nシングルプレイヤーからエピソードを選択してください" },
+            { ELanguage::German,   "Letzte Episode freigeschaltet.\nBitte wähle die Episode aus dem\nModus Einzelspieler." },
+            { ELanguage::French,   "Le Dernier Episode est désormais\ndéverrouillé. Sélectionner l'épisode\ndans le mode Un joueur." },
+            { ELanguage::Spanish,  "El Último Episodio ha sido desbloqueado.\nSelecciona el episodio en el modo Un jugador." },
+            { ELanguage::Italian,  "Ultimo episodio sbloccato.\nSeleziona l'episodio da Giocatore singolo." }
+        }
+    },
+    {
+        "PS3_msg_makenewdata",
+        {
+            { ELanguage::English,  "Create new Save Data." },
+            { ELanguage::Japanese, "新規作成" },
+            { ELanguage::German,   "Neue Speicherdaten erstellen." },
+            { ELanguage::French,   "Créer des nouvelles données de sauvegarde." },
+            { ELanguage::Spanish,  "Crear nuevos datos guardados." },
+            { ELanguage::Italian,  "Crea nuovi dati di salvataggio." }
+        }
+    },
+    {
+        "PS3_staff0308",
+        {
+            { ELanguage::English,  "Katsunori Kosuge" }
+        }
+    },
+    {
+        "PS3_staff0320",
+        {
+            { ELanguage::English,  "Digital Media Labo.,inc" }
+        }
+    },
+    {
+        "PS3_staff0321",
+        {
+            { ELanguage::English,  "Polygon Magic,inc." }
+        }
+    },
+    {
+        "PS3_staff0709",
+        {
+            { ELanguage::English,  "Dubbing Production Manager" }
         }
     }
 };

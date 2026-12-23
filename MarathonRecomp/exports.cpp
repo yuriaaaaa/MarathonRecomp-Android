@@ -1,31 +1,41 @@
 #include "exports.h"
 #include <apu/embedded_player.h>
 #include <kernel/function.h>
-#include <kernel/heap.h>
 #include <app.h>
 
-void Game_PlaySound(const char* pName)
+void Game_PlaySound(const char* in_pName)
 {
      if (EmbeddedPlayer::s_isActive)
      {
-         EmbeddedPlayer::Play(pName);
+         EmbeddedPlayer::Play(in_pName);
      }
      else
      {
-         Game_PlaySound("system", pName);
+         Game_PlaySound("system", in_pName);
      }
 }
 
-void Game_PlaySound(const char* pBankName, const char* pName)
+void Game_PlaySound(const char* in_pSoundBankName, const char* in_pSoundName)
 {
-    auto pBankNameGuest = g_userHeap.Alloc(strlen(pBankName) + 1);
-    auto pNameGuest = g_userHeap.Alloc(strlen(pName) + 1);
+    const auto pApp = AppMarathonRecomp::GetInstance();
 
-    strcpy((char*)pBankNameGuest, pBankName);
-    strcpy((char*)pNameGuest, pName);
+    if (!pApp || !pApp->m_pDoc)
+        return;
 
-    GuestToHostFunction<int>(sub_824C7868, App::s_pApp->m_pDoc->m_pRootTask.get(), pBankNameGuest, pNameGuest);
+    const auto pAudioPlayer = pApp->m_pDoc->m_spAudioPlayer.get();
 
-    g_userHeap.Free(pBankNameGuest);
-    g_userHeap.Free(pNameGuest);
+    if (!pAudioPlayer)
+        return;
+
+    const auto soundBankId = pAudioPlayer->FindSoundBank(in_pSoundBankName);
+
+    if (soundBankId == -1)
+        return;
+
+    const auto sound = pAudioPlayer->FindSound(soundBankId, in_pSoundName);
+
+    if (sound.ID == -1)
+        return;
+
+    pAudioPlayer->CreateCue(sound);
 }

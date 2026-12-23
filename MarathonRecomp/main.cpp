@@ -1,15 +1,13 @@
-#include <cstdio>
 #include <stdafx.h>
 #ifdef __x86_64__
 #include <cpuid.h>
 #endif
 #include <cpu/guest_thread.h>
+#include <gpu/imgui/imgui_snapshot.h>
 #include <gpu/video.h>
 #include <kernel/function.h>
 #include <kernel/memory.h>
-#include <kernel/heap.h>
 #include <kernel/xam.h>
-#include <kernel/io/file_system.h>
 #include <file.h>
 #include <vector>
 #include <image.h>
@@ -17,7 +15,6 @@
 #include <hid/hid.h>
 #include <user/config.h>
 #include <user/paths.h>
-#include <user/registry.h>
 #include <kernel/xdbf.h>
 #include <install/installer.h>
 #include <install/update_checker.h>
@@ -27,18 +24,31 @@
 #include <ui/game_window.h>
 #include <ui/installer_wizard.h>
 #include <mod/mod_loader.h>
-#ifdef __ANDROID__
+#ifndef _WIN32
 #include <sys/mman.h>
+#endif
+#ifdef __ANDROID__
 #include <os/android/android_paths.h>
 extern uintptr_t g_androidGuestBase; // os/android/logger_android.cpp (crash reports)
+#endif
 
-// Android port: Sonic '06 Mod Manager patches that write into default.xex's data sections.
+// The launchers (Android app, windows/launcher) keep mods in this folder.
+static std::filesystem::path GetModsPath()
+{
+#ifdef __ANDROID__
+    return std::filesystem::path(MARATHON_ANDROID_ROOT) / "mods";
+#else
+    return GetUserPath() / "mods";
+#endif
+}
+
+// Sonic '06 Mod Manager patches that write into default.xex's data sections.
 // The launcher lists them in mods/.marathon/xex_patches.txt ("# Title", then "ADDRESS HEXBYTES"
 // lines); they're written into the loaded image before the game starts. Code can't be patched
 // this way (it is recompiled ahead of time), so code ranges are refused here as well.
-static void ApplyAndroidXexPatches()
+static void ApplyXexPatches()
 {
-    std::ifstream file(std::filesystem::path(MARATHON_ANDROID_ROOT) / "mods" / ".marathon" / "xex_patches.txt");
+    std::ifstream file(GetModsPath() / ".marathon" / "xex_patches.txt");
     if (!file)
         return;
 
@@ -78,9 +88,22 @@ static void ApplyAndroidXexPatches()
     }
     LOGFN("Patches: {} data writes applied to default.xex", writes);
 }
+
+// Big '06 mods are made on Xenia and some ask for protect_zero=false there (Legacy of
+// Solaris does): reads of guest address 0 must not fault. Only page 0 is protected here
+// (Xenia protects 64 KiB), so open it up while mods are active.
+static void UnprotectGuestPageZero()
+{
+#ifdef _WIN32
+    DWORD oldProtect;
+    bool success = VirtualProtect(g_memory.base, 4096, PAGE_READWRITE, &oldProtect);
+#else
+    bool success = mprotect(g_memory.base, 4096, PROT_READ | PROT_WRITE) == 0;
 #endif
+    if (success)
+        LOGN("Mods active: guest page 0 is readable (like Xenia's protect_zero=false)");
+}
 #include <preload_executable.h>
-#include <iostream>
 #include <app.h>
 
 #ifdef _WIN32
@@ -100,7 +123,6 @@ const size_t XMAIOBegin = 0x7FEA0000;
 const size_t XMAIOEnd = XMAIOBegin + 0x0000FFFF;
 
 Memory g_memory;
-Heap g_userHeap;
 XDBFWrapper g_xdbfWrapper;
 std::unordered_map<uint16_t, GuestTexture*> g_xdbfTextureCache;
 
@@ -110,7 +132,7 @@ void HostStartup()
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 #endif
 
-    hid::Init();
+    HID::GetManager()->Init();
 }
 
 // Name inspired from nt's entry point
@@ -121,8 +143,6 @@ void KiSystemStartup()
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GameWindow::GetTitle(), Localise("System_MemoryAllocationFailed").c_str(), GameWindow::s_pWindow);
         std::_Exit(1);
     }
-
-    g_userHeap.Init();
 
     const auto gameContent = XamMakeContent(XCONTENTTYPE_RESERVED, "Game");
     const std::string gamePath = (const char*)(GetGamePath() / "game").u8string().c_str();
@@ -164,9 +184,14 @@ void KiSystemStartup()
     {
         if (file.is_directory())
         {
-            std::u8string fileNameU8 = file.path().filename().u8string();
-            std::u8string filePathU8 = file.path().u8string();
-            XamRegisterContent(XamMakeContent(XCONTENTTYPE_DLC, (const char*)(fileNameU8.c_str())), (const char*)(filePathU8.c_str()));
+            // Only include directories with valid DLC content, otherwise the game will try to load it and error.
+            const auto arcFile = file.path() / "download.arc";
+            if (std::filesystem::exists(arcFile))
+            {
+                std::u8string fileNameU8 = file.path().filename().u8string();
+                std::u8string filePathU8 = file.path().u8string();
+                XamRegisterContent(XamMakeContent(XCONTENTTYPE_DLC, (const char*)(fileNameU8.c_str())), (const char*)(filePathU8.c_str()));
+            }
         }
     }
 
@@ -182,12 +207,24 @@ uint32_t LdrLoadModule(const std::filesystem::path &path)
         return 0;
     }
 
-    const auto image = Image::ParseImage(loadResult.data(), loadResult.size());
+    DecryptedExecutableHeader header{};
+    memcpy(&header, loadResult.data(), std::min(sizeof(header), loadResult.size()));
+    if (header.magic == DECRYPTED_EXECUTABLE_MAGIC) {
+        LOG_UTILITY("Loading pre-decrypted executable");
+        memcpy(g_memory.Translate(header.base), loadResult.data() + sizeof(DecryptedExecutableHeader),
+               loadResult.size() - sizeof(DecryptedExecutableHeader));
+        g_xdbfWrapper = XDBFWrapper(static_cast<uint8_t*>(g_memory.Translate(header.resource_offset)), header.resource_size);
 
-    memcpy(g_memory.Translate(image.base), image.data.get(), image.size);
-    g_xdbfWrapper = XDBFWrapper(static_cast<uint8_t*>(g_memory.Translate(image.resource_offset)), image.resource_size);
+        return header.entry_point;
+    } else {
+        LOG_UTILITY("Loading XEX executable");
+        const auto image = Image::ParseImage(loadResult.data(), loadResult.size());
 
-    return image.entry_point;
+        memcpy(g_memory.Translate(image.base), image.data.get(), image.size);
+        g_xdbfWrapper = XDBFWrapper(static_cast<uint8_t*>(g_memory.Translate(image.resource_offset)), image.resource_size);
+
+        return image.entry_point;
+    }
 }
 
 #ifdef __x86_64__
@@ -243,7 +280,7 @@ int main(int argc, char *argv[])
         useDefaultWorkingDirectory = useDefaultWorkingDirectory || (strcmp(argv[i], "--use-cwd") == 0);
         forceInstallationCheck = forceInstallationCheck || (strcmp(argv[i], "--install-check") == 0);
         graphicsApiRetry = graphicsApiRetry || (strcmp(argv[i], "--graphics-api-retry") == 0);
-        App::s_isSkipLogos = App::s_isSkipLogos || (strcmp(argv[i], "--skip-logos") == 0);
+        AppMarathonRecomp::ms_BootDirectlyToTitle = AppMarathonRecomp::ms_BootDirectlyToTitle || (strcmp(argv[i], "--skip-logos") == 0);
 
         if (strcmp(argv[i], "--sdl-video-driver") == 0)
         {
@@ -263,57 +300,14 @@ int main(int argc, char *argv[])
 
     Config::Load();
 
+    // TODO: Remove this when FPS change is supported.
+    Config::FPS = 60;
+
     if (forceInstallationCheck)
     {
         // Create the console to show progress to the user, otherwise it will seem as if the game didn't boot at all.
         os::process::ShowConsole();
-
-        Journal journal;
-        double lastProgressMiB = 0.0;
-        double lastTotalMib = 0.0;
-        Installer::checkInstallIntegrity(GAME_INSTALL_DIRECTORY, journal, [&]()
-        {
-            constexpr double MiBDivisor = 1024.0 * 1024.0;
-            constexpr double MiBProgressThreshold = 128.0;
-            double progressMiB = double(journal.progressCounter) / MiBDivisor;
-            double totalMiB = double(journal.progressTotal) / MiBDivisor;
-            if (journal.progressCounter > 0)
-            {
-                if ((progressMiB - lastProgressMiB) > MiBProgressThreshold)
-                {
-                    fprintf(stdout, "Checking files: %0.2f MiB / %0.2f MiB\n", progressMiB, totalMiB);
-                    lastProgressMiB = progressMiB;
-                }
-            }
-            else
-            {
-                if ((totalMiB - lastTotalMib) > MiBProgressThreshold)
-                {
-                    fprintf(stdout, "Scanning files: %0.2f MiB\n", totalMiB);
-                    lastTotalMib = totalMiB;
-                }
-            }
-
-            return true;
-        });
-
-        char resultText[512];
-        uint32_t messageBoxStyle;
-        if (journal.lastResult == Journal::Result::Success)
-        {
-            snprintf(resultText, sizeof(resultText), "%s", Localise("IntegrityCheck_Success").c_str());
-            fprintf(stdout, "%s\n", resultText);
-            messageBoxStyle = SDL_MESSAGEBOX_INFORMATION;
-        }
-        else
-        {
-            snprintf(resultText, sizeof(resultText), Localise("IntegrityCheck_Failed").c_str(), journal.lastErrorMessage.c_str());
-            fprintf(stderr, "%s\n", resultText);
-            messageBoxStyle = SDL_MESSAGEBOX_ERROR;
-        }
-
-        SDL_ShowSimpleMessageBox(messageBoxStyle, GameWindow::GetTitle(), resultText, GameWindow::s_pWindow);
-        std::_Exit(int(journal.lastResult));
+        AppMarathonRecomp::CheckIntegrity(IntegrityCheckType::UserRequest);
     }
 
 #if defined(_WIN32) && defined(MARATHON_RECOMP_D3D12)
@@ -357,34 +351,31 @@ int main(int argc, char *argv[])
             std::_Exit(1);
         }
 
+        ImFontAtlasSnapshot::Init(true);
+
         if (!InstallerWizard::Run(GetGamePath(), isGameInstalled && forceDLCInstaller))
             std::_Exit(0);
     }
 
 #ifdef __ANDROID__
-    // Android port: the launcher's Mods screen writes cpkredir.ini/ModsDB.ini.
-    ModLoader::Init();
+    // Touches only act as a mouse for the installer. In the game a tap would count as a left
+    // click, which is bound to a button.
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 
     g_androidGuestBase = uintptr_t(g_memory.base);
-    if (ModLoader::GetIncludeDirectories(0) != nullptr)
-    {
-        // Big '06 mods are made on Xenia and some ask for protect_zero=false there (Legacy of
-        // Solaris does): reads of guest address 0 must not fault. Only page 0 is protected here
-        // (Xenia protects 64 KiB), so open it up while mods are active.
-        if (mprotect(g_memory.base, 4096, PROT_READ | PROT_WRITE) == 0)
-            LOGN("Mods active: guest page 0 is readable (like Xenia's protect_zero=false)");
-    }
-#else
-    // ModLoader::Init();
 #endif
+
+    // The launcher's Mods screen writes cpkredir.ini and ModsDB.ini. Does nothing without them.
+    ModLoader::Init();
+
+    if (ModLoader::GetIncludeDirectories(0) != nullptr)
+        UnprotectGuestPageZero();
 
     KiSystemStartup();
 
     uint32_t entry = LdrLoadModule(modulePath);
 
-#ifdef __ANDROID__
-    ApplyAndroidXexPatches();
-#endif
+    ApplyXexPatches();
 
     if (!runInstallerWizard)
     {
@@ -394,20 +385,11 @@ int main(int argc, char *argv[])
             std::_Exit(1);
         }
     }
+
     LOGN_WARNING("Start Guest Thread");
     LOGN_WARNING(modulePath.string());
-    // Video::StartPipelinePrecompilation();
 
     GuestThread::Start({ entry, 0, 0 });
 
     return 0;
 }
-
-GUEST_FUNCTION_STUB(__imp__vsprintf);
-GUEST_FUNCTION_STUB(__imp___vsnprintf);
-GUEST_FUNCTION_STUB(__imp__sprintf);
-GUEST_FUNCTION_STUB(__imp___snprintf);
-GUEST_FUNCTION_STUB(__imp___snwprintf);
-GUEST_FUNCTION_STUB(__imp__vswprintf);
-GUEST_FUNCTION_STUB(__imp___vscwprintf);
-GUEST_FUNCTION_STUB(__imp__swprintf);

@@ -209,7 +209,7 @@ static void DrawAchievement(int rowIndex, Achievement& achievement, bool isUnloc
     ImVec2 imageMax = { min.x + imageMarginX + imageSize, min.y + imageMarginY + imageSize };
 
     if (isCurrent)
-        DrawArrowCursor({ rowMin.x + Scale(2, true), imageMin.y + ((imageMax.y - imageMin.y) / 3)}, g_time, false);
+        DrawArrowCursor({ rowMin.x + Scale(2, true), imageMin.y + ((imageMax.y - imageMin.y) / 3) }, g_time, false);
 
     if (!isUnlocked)
         SetShaderModifier(IMGUI_SHADER_MODIFIER_GRAYSCALE);
@@ -229,7 +229,7 @@ static void DrawAchievement(int rowIndex, Achievement& achievement, bool isUnloc
     std::string lockedDesc;
     std::string unlockedDesc;
 
-    if (Config::UseOfficialAchievementText)
+    if (Config::UseOriginalAchievementText)
     {
         name = achievement.Name;
         lockedDesc = achievement.LockedDesc;
@@ -312,7 +312,7 @@ void AchievementMenu::Draw()
         return;
     }
 
-    if (!s_isVisible)
+    if (!s_isVisible || !AppMarathonRecomp::ms_RenderUI)
         return;
 
     auto* drawList = ImGui::GetBackgroundDrawList();
@@ -334,13 +334,15 @@ void AchievementMenu::Draw()
 
     s_commonMenu.Draw();
 
+    const auto pApp = AppMarathonRecomp::GetInstance();
+
     if (s_pMainMenuTask && s_pMainMenuTask->m_State == Sonicteam::MainMenuTask::MainMenuState_GoldMedalResults)
     {
-        if (auto& spInputManager = App::s_pApp->m_pDoc->m_vspInputManagers[0])
+        if (auto& spInputManager = pApp->m_pDoc->m_InputManagers[0])
         {
-            auto& rPadState = spInputManager->m_PadState;
+            auto& rPadState = spInputManager->PadState;
 
-            if (rPadState.IsPressed(Sonicteam::SoX::Input::KeyState_B))
+            if (rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_East))
             {
                 AchievementMenu::Close();
                 ButtonWindow::Close();
@@ -350,7 +352,7 @@ void AchievementMenu::Draw()
             {
                 case AchievementMenuState::GoldMedals:
                 {
-                    if (rPadState.IsPressed(Sonicteam::SoX::Input::KeyState_Y))
+                    if (rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_North))
                     {
                         AchievementMenu::SetState(AchievementMenuState::Achievements);
                         ButtonWindow::Open("Button_GoldMedalsBack");
@@ -368,7 +370,7 @@ void AchievementMenu::Draw()
                     if ((s_pMainMenuTask->m_PressedButtons.get() & 0x20) == 0)
                         s_pMainMenuTask->m_PressedButtons = 0;
 
-                    if (rPadState.IsPressed(Sonicteam::SoX::Input::KeyState_Y))
+                    if (rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_North))
                     {
                         AchievementMenu::SetState(AchievementMenuState::GoldMedals);
                         ButtonWindow::Open("Button_AchievementsBack");
@@ -447,17 +449,17 @@ void AchievementMenu::Draw()
                 auto upIsHeld = false;
                 auto downIsHeld = false;
 
-                for (auto& spInputManager : App::s_pApp->m_pDoc->m_vspInputManagers)
+                for (auto& spInputManager : pApp->m_pDoc->m_InputManagers)
                 {
-                    auto& rPadState = spInputManager->m_PadState;
+                    auto& rPadState = spInputManager->PadState;
 
-                    if (rPadState.IsDown(Sonicteam::SoX::Input::KeyState_DPadUp) || -rPadState.LeftStickVertical > 0.5f)
+                    if (rPadState.IsDown(Sonicteam::SoX::Input::PadButton_DPadUp) || -rPadState.LeftStickY > 0.5f)
                         upIsHeld = true;
 
                     if (!g_upWasHeld && upIsHeld)
                         g_up = true;
 
-                    if (rPadState.IsDown(Sonicteam::SoX::Input::KeyState_DPadDown) || -rPadState.LeftStickVertical < -0.5f)
+                    if (rPadState.IsDown(Sonicteam::SoX::Input::PadButton_DPadDown) || -rPadState.LeftStickY < -0.5f)
                         downIsHeld = true;
 
                     if (!g_downWasHeld && downIsHeld)
@@ -471,8 +473,10 @@ void AchievementMenu::Draw()
                 g_down = false;
                 g_downWasHeld = downIsHeld;
             }
-
-            drawList->PopClipRect();
+            else
+            {
+                drawList->PopClipRect();
+            }
 
             break;
         }
@@ -575,6 +579,6 @@ void AchievementMenu::SetGoldMedalResultsVisible(bool isVisible)
     for (auto& state : states)
     {
         guest_stack_var<Sonicteam::Message::HUDGoldMedal::MsgChangeState> msgChangeState(state, s_pMainMenuTask->m_GoldMedalEpisodeIndex);
-        s_pMainMenuTask->m_pHUDGoldMedal->ProcessMessage(msgChangeState.get());
+        s_pMainMenuTask->m_spHUDGoldMedal->ProcessMessage(msgChangeState.get());
     }
 }

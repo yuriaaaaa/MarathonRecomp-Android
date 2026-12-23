@@ -23,12 +23,12 @@ final class PatchLibrary {
         InputStream open(String name) throws IOException;
     }
 
-    /** Patches that Marathon Recompiled already has as built-in codes (same names). */
+    /** Patches that Marathon Recompiled already has as built-in codes. */
     static boolean isBuiltIn(String id) {
         for (String code : ModManager.CODES)
             if (code.equals(id))
                 return true;
-        return false;
+        return ModManager.RENAMED_CODES.containsKey(id);
     }
 
     static List<PatchEngine.Patch> load(Source bundled, File userFolder) {

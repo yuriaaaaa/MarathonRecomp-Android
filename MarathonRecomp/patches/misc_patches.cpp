@@ -1,6 +1,5 @@
 #include <api/Marathon.h>
 #include <hid/hid.h>
-#include <ui/black_bar.h>
 #include <user/config.h>
 #include <user/achievement_manager.h>
 #include <app.h>
@@ -12,28 +11,13 @@ void UnlockAchievement(PPCRegister& id)
 
 void SetLifeBarAnimation(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5, PPCRegister& r31)
 {
-    static bool s_initContextualHUD{};
-    static char* s_lifeBarSceneName{};
+    static char* lifeBarSceneName{};
 
-    if (!s_initContextualHUD)
+    if (!lifeBarSceneName)
     {
         constexpr const char* LIFE_BAR_ANIME = "life_bar_anime";
-
-        s_lifeBarSceneName = (char*)g_userHeap.Alloc(strlen(LIFE_BAR_ANIME) + 1);
-
-        strcpy(s_lifeBarSceneName, LIFE_BAR_ANIME);
-
-        if (Config::RestoreContextualHUDColours)
-        {
-            *Sonicteam::Globals::ms_apMainDisplayColours[Sonicteam::Character_Shadow] = 1.0f;
-            *Sonicteam::Globals::ms_apMainDisplayColours[Sonicteam::Character_Omega] = 1.0f;
-            *Sonicteam::Globals::ms_apMainDisplayColours[Sonicteam::Character_Rouge] = 1.0f;
-            *Sonicteam::Globals::ms_apMainDisplayColours[Sonicteam::Character_Silver] = 2.0f;
-            *Sonicteam::Globals::ms_apMainDisplayColours[Sonicteam::Character_Amy] = 2.0f;
-            *Sonicteam::Globals::ms_apMainDisplayColours[Sonicteam::Character_Blaze] = 2.0f;
-        }
-
-        s_initContextualHUD = true;
+        lifeBarSceneName = static_cast<char*>(Guest_New(strlen(LIFE_BAR_ANIME) + 1));
+        strcpy(lifeBarSceneName, LIFE_BAR_ANIME);
     }
 
     auto base = g_memory.base;
@@ -42,43 +26,56 @@ void SetLifeBarAnimation(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5, PPCR
 
     // Redirect "life_ber_anime" to "life_bar_anime", as they
     // actually spelt "bar" correctly in the tag XNCP scene names...
-    if ((pCsdObject->m_pCsdResource->m_MgrResourceName == "sprite/tagdisplay_1p" ||
-        pCsdObject->m_pCsdResource->m_MgrResourceName == "sprite/tagdisplay_2p") &&
+    if ((pCsdObject->m_spCsdResource->m_MgrResourceName == "sprite/tagdisplay_1p" ||
+        pCsdObject->m_spCsdResource->m_MgrResourceName == "sprite/tagdisplay_2p") &&
         strcmp(pSceneName, "life_ber_anime") == 0)
     {
-        r4.u32 = g_memory.MapVirtual(s_lifeBarSceneName);
+        r4.u32 = g_memory.MapVirtual(lifeBarSceneName);
     }
 
-    if (!Config::RestoreContextualHUDColours)
-        return;
-
-    auto pHUDMainDisplay = (Sonicteam::HUDMainDisplay*)g_memory.Translate(r31.u32);
-
-    switch (pHUDMainDisplay->m_Character)
+    if (Config::RestoreContextualHUDColors)
     {
-        case Sonicteam::Character_Sonic:
-        case Sonicteam::Character_Tails:
-        case Sonicteam::Character_Knuckles:
-            r5.u32 = 0x82036778; // "sonic_in"
-            break;
+        (*Sonicteam::Globals::ms_pMainDisplayColors)[Sonicteam::Character_Shadow] = 1.0f;
+        (*Sonicteam::Globals::ms_pMainDisplayColors)[Sonicteam::Character_Omega] = 1.0f;
+        (*Sonicteam::Globals::ms_pMainDisplayColors)[Sonicteam::Character_Rouge] = 1.0f;
+        (*Sonicteam::Globals::ms_pMainDisplayColors)[Sonicteam::Character_Silver] = 2.0f;
+        (*Sonicteam::Globals::ms_pMainDisplayColors)[Sonicteam::Character_Amy] = 2.0f;
+        (*Sonicteam::Globals::ms_pMainDisplayColors)[Sonicteam::Character_Blaze] = 2.0f;
 
-        case Sonicteam::Character_Shadow:
-        case Sonicteam::Character_Omega:
-        case Sonicteam::Character_Rouge:
-            r5.u32 = 0x8203676C; // "shadow_in"
-            break;
+        auto pHUDMainDisplay = (Sonicteam::HUDMainDisplay*)g_memory.Translate(r31.u32);
 
-        case Sonicteam::Character_Silver:
-        case Sonicteam::Character_Amy:
-        case Sonicteam::Character_Blaze:
-            r5.u32 = 0x82036760; // "silver_in"
-            break;
+        switch (pHUDMainDisplay->m_Character)
+        {
+            case Sonicteam::Character_Sonic:
+            case Sonicteam::Character_Tails:
+            case Sonicteam::Character_Knuckles:
+                r5.u32 = 0x82036778; // "sonic_in"
+                break;
+
+            case Sonicteam::Character_Shadow:
+            case Sonicteam::Character_Omega:
+            case Sonicteam::Character_Rouge:
+                r5.u32 = 0x8203676C; // "shadow_in"
+                break;
+
+            case Sonicteam::Character_Silver:
+            case Sonicteam::Character_Amy:
+            case Sonicteam::Character_Blaze:
+                r5.u32 = 0x82036760; // "silver_in"
+                break;
+        }
     }
+    else
+    {
+        for (auto& rColor : *Sonicteam::Globals::ms_pMainDisplayColors)
+            rColor = 0.0f;
+    }
+
 }
 
 void SetRingBarIndex(PPCRegister& r5, PPCRegister& r31)
 {
-    if (!Config::RestoreContextualHUDColours)
+    if (!Config::RestoreContextualHUDColors)
         return;
 
     auto pHUDMainDisplay = (Sonicteam::HUDMainDisplay*)g_memory.Translate(r31.u32);
@@ -89,111 +86,141 @@ void SetRingBarIndex(PPCRegister& r5, PPCRegister& r31)
 // Redirects 2P HUD to 1P HUD to remove overscan compensation.
 void Load2PDisplayMidAsmHook() {}
 
-void PostureDisableEdgeGrabLeftover(PPCRegister& posture)
-{
-    if (!Config::DisableEdgeGrabLeftover)
-        return;
-
-    auto base = g_memory.base;
-
-    *(volatile uint8_t*)(base + (posture.u32 + 0x3C0)) = 1;
-}
-
 void PedestrianAnimationLOD(PPCRegister& val)
 {
-    val.u32 = 0;
+    if (Config::DisablePedestrianAnimationLOD)
+        val.u32 = 0;
+}
+
+// The game does some checks for the spatial graph vertex to ensure it's
+// free of physics objects or other townsmen before committing to doing
+// camera occlusion checks. This skips those checks if the vertex is not
+// within the Kynapse view cone.
+bool CTownsKeeper_SkipVertexIfOccluded(PPCRegister& r30, PPCRegister& r1)
+{
+    const auto pKynapseRandomCreator = reinterpret_cast<Sonicteam::KynapseRandomCreator*>(g_memory.Translate(r30.u32));
+    const auto pVertex = reinterpret_cast<Kaim::CVector*>(g_memory.Translate(r1.u32 + 0x50));
+
+    return GuestToHostFunction<bool>(sub_8251DD00, pKynapseRandomCreator, pVertex);
+}
+
+// When spawning new townsmen, the game iterates every sixth vertex in the spatial
+// graph, and checks it for the following:
+// 
+// 1. Is there a physics object at this vertex?
+// 2. Is there a townsman at this vertex?
+// 3. Is this vertex visible to the camera?
+// 4. Is this vertex within 100 metres ahead of the camera inside a 40 degree view cone?
+//
+// The previous hook reorders the last check so that it happens first, reducing the
+// amount of entity checks by a small amount.
+// 
+// The remaining vertices continue on and encounter the third check, which is quite
+// expensive, as it delegates this check to the physics engine, rather than checking
+// the view cone first.
+//
+// This hook moves the camera visible test last, so that vertices only do this check
+// when within range. The original call to this function is skipped.
+bool CTownsKeeper_SkipIntersectIfOccluded(PPCRegister& r30, PPCRegister& r5)
+{
+    const auto pKynapseRandomCreator = reinterpret_cast<Sonicteam::KynapseRandomCreator*>(g_memory.Translate(r30.u32));
+    const auto pKyCameraEntity = pKynapseRandomCreator->m_pKyCameraEntity.get();
+
+    struct Query
+    {
+        xpointer<Kaim::CWorld> pWorld{};
+        be<float> X{};
+        be<float> Y{};
+    };
+
+    auto query = guest_stack_var<Query>();
+    query->pWorld = pKyCameraEntity->m_owner;
+    query->X = pKyCameraEntity->m_position.X;
+    query->Y = pKyCameraEntity->m_position.Y;
+
+    return GuestToHostFunction<bool>(sub_8251E358, pKynapseRandomCreator, query.get(), r5.u32);
 }
 
 // Sonicteam::CommonObjectHint::Update
 PPC_FUNC_IMPL(__imp__sub_822CE930);
 PPC_FUNC(sub_822CE930)
 {
-    auto* pCommonObjectHint = (Sonicteam::CommonObjectHint*)(base + ctx.r3.u32);
-    auto* pGame = App::s_pApp->m_pDoc->GetDocMode<Sonicteam::GameMode>()->GetGame();
-    auto& rMessageName = pCommonObjectHint->m_MessageName;
+    const auto pCommonObjectHint = reinterpret_cast<Sonicteam::CommonObjectHint*>(base + ctx.r3.u32);
+    const auto pGame = pCommonObjectHint->m_pDoc->GetDocMode<Sonicteam::GameMode>()->GetGame();
 
-    if (!Config::Hints && pCommonObjectHint->m_Type == Sonicteam::CommonObjectHint::CommonObjectHintType_HintRing)
+    const auto& rMessageName = pCommonObjectHint->m_MessageName;
+
+    if (pCommonObjectHint->m_Type == Sonicteam::CommonObjectHint::CommonObjectHintType_HintRing)
     {
-        pCommonObjectHint->Destroy();
-        return;
-    }
+        bool isHintRingBlocked{};
 
-    if (!Config::ControlTutorial || Config::SlidingAttack != ESlidingAttack::X)
-    {
-        // Get global flag for Sonic's Antigravity being unlocked to remove "hint_all03_h26_so".
-        guest_stack_var<Sonicteam::Message::Mission::MsgGetGlobalFlag> msgGetSonicAntigravityFlag(6001);
-        pGame->m_pMissionCore->ProcessMessage(msgGetSonicAntigravityFlag.get());
-
-        if (msgGetSonicAntigravityFlag->FlagValue != 0 && strcmp(rMessageName, "hint_twn01_e02_tl") == 0)
+        if (Config::Hints)
         {
-            pCommonObjectHint->Destroy();
-            return;
-        }
-    }
+            auto& rTextCards = pGame->m_spHintTextBook->m_TextCards;
 
-    if (!Config::ControlTutorial || Config::LightDash != ELightDash::X)
-    {
-        // Get global flag for Sonic's Light Dash being unlocked to remove "hint_twn01_e01_tl".
-        guest_stack_var<Sonicteam::Message::Mission::MsgGetGlobalFlag> msgGetSonicLightDashFlag(6000);
-        pGame->m_pMissionCore->ProcessMessage(msgGetSonicLightDashFlag.get());
+            const auto it = rTextCards.find(rMessageName);
 
-        // Get global flag for Shadow's Light Dash being unlocked to remove "hint_twn01_e44_rg".
-        guest_stack_var<Sonicteam::Message::Mission::MsgGetGlobalFlag> msgGetShadowLightDashFlag(6012);
-        pGame->m_pMissionCore->ProcessMessage(msgGetShadowLightDashFlag.get());
-
-        auto isSonicLightDashHint = msgGetSonicLightDashFlag->FlagValue != 0 && strcmp(rMessageName, "hint_twn01_e00_tl") == 0;
-        auto isShadowLightDashHint = msgGetShadowLightDashFlag->FlagValue != 0 && strcmp(rMessageName, "hint_twn01_e43_rg") == 0;
-
-        if (isSonicLightDashHint || isShadowLightDashHint ||
-            strcmp(rMessageName, "hint_all03_h00_so") == 0 ||
-            strcmp(rMessageName, "hint_all03_h31_so") == 0)
-        {
-            pCommonObjectHint->Destroy();
-            return;
-        }
-    }
-
-    auto isPlayStation = Config::ControllerIcons == EControllerIcons::PlayStation;
-
-    if (Config::ControllerIcons == EControllerIcons::Auto)
-        isPlayStation = hid::g_inputDeviceController == hid::EInputDevice::PlayStation;
-
-    if (!Config::ControlTutorial || isPlayStation)
-    {
-        guest_stack_var<int> stack{};
-
-        auto pspTextCard = GuestToHostFunction<boost::shared_ptr<Sonicteam::TextCard>*>(sub_825ECB48,
-            stack.get(), App::s_pApp->GetGame()->m_pHintTextBook.get(), (const char*)rMessageName);
-
-        if (auto pTextCard = pspTextCard->get())
-        {
-            if (pTextCard->m_pVariables)
+            if (it != rTextCards.end())
             {
-                if (!Config::ControlTutorial)
-                {
-                    if (strstr(pTextCard->m_pVariables, "picture(button_"))
-                    {
-                        pCommonObjectHint->Destroy();
-                        return;
-                    }
-                }
+                const auto& spTextCard = it->second;
 
-                if (isPlayStation)
+                if (spTextCard->m_pVariables)
                 {
-                    // L1/R1 and L2/R2 are flipped on PS3, leading
-                    // to the voice lines being wrong for the hints.
-                    // 
-                    // We'll provide an alternate control scheme to
-                    // address this later on, but for now these should
-                    // be hidden.
-
-                    if (strstr(pTextCard->m_pVariables, "button_lb") || strstr(pTextCard->m_pVariables, "button_rb"))
-                    {
-                        pCommonObjectHint->Destroy();
-                        return;
-                    }
+                    // Block controller hint rings.
+                    if (strstr(spTextCard->m_pVariables, "picture(button_"))
+                        isHintRingBlocked = !Config::ControlTutorial;
                 }
             }
+        }
+        else
+        {
+            // Block all hint rings.
+            isHintRingBlocked = true;
+        }
+
+        if (isHintRingBlocked)
+        {
+            pCommonObjectHint->Destroy();
+            return;
+        }
+    }
+
+    if (pGame->m_pMissionCore)
+    {
+        struct HintFlagTest
+        {
+            std::string_view MessageName{};
+            uint32_t GlobalFlag{};
+            std::function<bool()> Condition{};
+        };
+
+        // TODO: unblock these hints for action remapping and just mute them instead.
+        static const std::array<HintFlagTest, 3> hintFlagTests =
+        {
+            // Block "hint_twn01_e01_tl" if Sonic's Light Dash is unlocked.
+            HintFlagTest{ "hint_twn01_e00_tl", 6000, []() { return !Config::ControlTutorial || Config::LightDash != ELightDash::X; } },
+
+            // Block "hint_all03_h26_so" if Sonic's Antigravity is unlocked.
+            HintFlagTest{ "hint_twn01_e02_tl", 6001, []() { return !Config::ControlTutorial; } },
+
+            // Block "hint_twn01_e44_rg" if Shadow's Light Dash is unlocked.
+            HintFlagTest{ "hint_twn01_e43_rg", 6012, []() { return !Config::ControlTutorial || Config::LightDash != ELightDash::X; } }
+        };
+
+        for (const auto& rTest : hintFlagTests)
+        {
+            if (!rTest.Condition() || rTest.MessageName != rMessageName)
+                continue;
+
+            auto msgGetGlobalFlag = guest_stack_var<Sonicteam::Message::Mission::MsgGetGlobalFlag>(rTest.GlobalFlag);
+            pGame->m_pMissionCore->ProcessMessage(msgGetGlobalFlag.get());
+
+            if (msgGetGlobalFlag->FlagValue == 0)
+                break;
+
+            pCommonObjectHint->Destroy();
+
+            return;
         }
     }
 
@@ -218,18 +245,27 @@ bool Super3_DisableChangeRequestHint()
     return !Config::ControlTutorial;
 }
 
-PPC_FUNC_IMPL(__imp__sub_824A6EA8);
-PPC_FUNC(sub_824A6EA8)
-{
-    if ((App::s_isSkipLogos || Config::SkipIntroLogos) && ctx.r4.u32 == 1)
-        ctx.r4.u32 = 4;
-
-    __imp__sub_824A6EA8(ctx, base);
-}
-
 PPC_FUNC(sub_82188460)
 {
     ctx.r3.u64 = Config::Subtitles;
+}
+
+bool E3CheckpointBehavior()
+{
+    return Config::E3CheckpointBehavior;
+}
+
+// Sonicteam::ObjSavePoint::Update
+PPC_FUNC_IMPL(__imp__sub_822986E8);
+PPC_FUNC(sub_822986E8)
+{
+    if (Config::DisableCheckpoints)
+    {
+        reinterpret_cast<Sonicteam::ObjSavePoint*>(base + ctx.r3.u32)->Destroy();
+        return;
+    }
+
+    __imp__sub_822986E8(ctx, base);
 }
 
 void NOP() {}

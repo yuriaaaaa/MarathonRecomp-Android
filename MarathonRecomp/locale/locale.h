@@ -1,5 +1,6 @@
 #pragma once
 
+// Maps to OS language order.
 enum class ELanguage : uint32_t
 {
     Unknown,

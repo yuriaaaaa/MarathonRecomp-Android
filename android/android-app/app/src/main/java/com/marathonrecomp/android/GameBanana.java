@@ -24,7 +24,6 @@ import java.util.Set;
 final class GameBanana {
     static final int GAME_ID = 6836;
     private static final String API = "https://gamebanana.com/apiv11";
-    static final String USER_AGENT = "MarathonRecompAndroid/0.5 (+launcher mod browser)";
 
     static final class Mod {
         int id;
@@ -236,7 +235,7 @@ final class GameBanana {
 
     static HttpURLConnection open(String url) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        connection.setRequestProperty("User-Agent", USER_AGENT);
+        connection.setRequestProperty("User-Agent", Folders.USER_AGENT);
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(30000);
         connection.setInstanceFollowRedirects(true);

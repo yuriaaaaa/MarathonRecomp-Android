@@ -48,7 +48,7 @@ final class ModInstaller {
             if (folder != null)
                 return "mods/" + folder.getName();
             return patchFiles.size() == 1 ? "patches/" + patchFiles.get(0).getName()
-                    : patchFiles.size() + " patches in MarathonRecomp/patches";
+                    : patchFiles.size() + " patches in the patches folder";
         }
     }
 
@@ -133,7 +133,7 @@ final class ModInstaller {
 
             deleteRecursively(incoming);
             if (!incoming.mkdirs())
-                throw new IOException("Can't write to MarathonRecomp/mods. Allow file access in the launcher.");
+                throw new IOException(Folders.NO_ACCESS);
             if (isArchive(file.name)) {
                 progress.update("Unpacking " + file.name + "…", 0, archive.length());
                 ArchiveExtractor.extract(archive, incoming, (done, total) ->

@@ -18,7 +18,7 @@
 #   ANDROID_NDK_HOME                  NDK 27.2.12479018 (default: $ANDROID_HOME/ndk/27.2.12479018)
 #   MARATHON_ANDROID_WORK             build directory (default: android/build)
 #   JOBS                              parallel jobs (default: nproc)
-#   MARATHON_VERSION_CODE / _NAME     APK version (default: 13 / 0.6.0)
+#   MARATHON_VERSION_CODE / _NAME     APK version (default: 14 / 0.7.0)
 #   MARATHON_KEYSTORE, MARATHON_STORE_PASSWORD, MARATHON_KEY_ALIAS, MARATHON_KEY_PASSWORD
 #                                     optional release signing; otherwise the debug key is used
 
@@ -31,7 +31,7 @@ JOBS="${JOBS:-$(nproc)}"
 NDK_VERSION=27.2.12479018
 
 # Pinned third-party sources fetched at build time.
-FFMPEG_TAG=n7.1.1
+FFMPEG_TAG=n8.1.2
 FREETYPE_TAG=VER-2-13-3
 XZ_TAG=v5.6.4
 LIBARCHIVE_TAG=v3.8.1
@@ -91,7 +91,8 @@ fetch() {
 
 # --- Submodules and the plume patch ----------------------------------------------------------------
 log "Submodules"
-git -C "$ROOT" submodule update --init --recursive
+# (vcpkg is only for the desktop builds, so it is left out.)
+git -C "$ROOT" -c submodule.thirdparty/vcpkg.update=none submodule update --init --recursive
 
 PLUME="$ROOT/thirdparty/plume"
 if git -C "$PLUME" apply --reverse --check "$HERE/patches/plume-android.patch" 2> /dev/null; then
@@ -102,11 +103,13 @@ else
 fi
 
 # --- Host code-generation tools ------------------------------------------------------------------
-log "Host tools (XenonRecomp, XenosRecomp, u8extract, file_to_c)"
+log "Host tools (XenonRecomp, XenosRecomp, u8extract, xexshaderextract, file_to_c)"
+GENERATED="$WORK/generated"
 # LTO stays off: clang's LTO archives break the system linker here.
 cmake -S "$HERE/host" -B "$WORK/host" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMARATHON_RECOMP_OPTIMIZE_TOOLS=OFF
-ninja -C "$WORK/host" -j "$JOBS" XenonRecomp XenosRecomp u8extract file_to_c
+    -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMARATHON_RECOMP_OPTIMIZE_TOOLS=OFF \
+    -DMARATHON_ANDROID_GENERATED="$GENERATED"
+ninja -C "$WORK/host" -j "$JOBS" XenonRecomp XenosRecomp u8extract xexshaderextract file_to_c
 host_tool() { find "$WORK/host/tools" -name "$1" -type f -perm -u+x | head -1; }
 FILE_TO_C="$(host_tool file_to_c)"
 
@@ -130,19 +133,22 @@ if [ "$SKIP_GAME" = 0 ]; then
     done
 
     log "Recompiling the game code (XenonRecomp)"
-    (cd "$LIB" && "$(host_tool XenonRecomp)" config/Marathon.toml ../tools/XenonRecomp/XenonUtils/ppc_context.h)
+    "$(host_tool XenonRecomp)" "$WORK/host/Marathon.toml" "$ROOT/tools/XenonRecomp/XenonUtils/ppc_context.h"
 
     log "Recompiling the shaders (XenosRecomp)"
-    mkdir -p "$LIB/private/shader"
-    "$(host_tool u8extract)" "$LIB/private/shader.arc" "$LIB/private/shader" > /dev/null
-    "$(host_tool u8extract)" "$LIB/private/shader_lt.arc" "$LIB/private/shader" > /dev/null
-    (cd "$LIB" && LD_LIBRARY_PATH="$ROOT/tools/XenosRecomp/thirdparty/dxc-bin/lib/x64" "$(host_tool XenosRecomp)")
+    SHADERS="$WORK/game-shaders"
+    mkdir -p "$SHADERS"
+    "$(host_tool u8extract)" "$LIB/private/shader.arc" "$SHADERS" > /dev/null
+    "$(host_tool u8extract)" "$LIB/private/shader_lt.arc" "$SHADERS" > /dev/null
+    "$(host_tool xexshaderextract)" "$LIB/private/default.xex" "$SHADERS/xex" > /dev/null
+    LD_LIBRARY_PATH="$ROOT/tools/XenosRecomp/thirdparty/dxc-bin/lib/x64" "$(host_tool XenosRecomp)" \
+        "$SHADERS" "$GENERATED/shader/shader_cache.cpp" "$ROOT/tools/XenosRecomp/XenosRecomp/shader_common.h"
 fi
 
-# --- FFmpeg (XMA audio only) -----------------------------------------------------------------------
+# --- FFmpeg (XMA audio and WMV movies) -----------------------------------------------------------------------
 FFMPEG_OUT="$WORK/ffmpeg-android"
-if [ ! -f "$FFMPEG_OUT/lib/libavcodec.a" ]; then
-    log "FFmpeg $FFMPEG_TAG with the xmaframes decoder"
+if [ "$(cat "$FFMPEG_OUT/.tag" 2> /dev/null)" != "$FFMPEG_TAG" ]; then
+    log "FFmpeg $FFMPEG_TAG with the XMA and WMV decoders"
     fetch ffmpeg https://github.com/FFmpeg/FFmpeg.git "refs/tags/$FFMPEG_TAG"
     FF="$WORK/src/ffmpeg"
     git -C "$FF" apply --reverse --check "$HERE/patches/ffmpeg-xmaframes.patch" 2> /dev/null \
@@ -152,9 +158,12 @@ if [ ! -f "$FFMPEG_OUT/lib/libavcodec.a" ]; then
         --cxx="$TC/bin/aarch64-linux-android26-clang++" --ar="$TC/bin/llvm-ar" \
         --ranlib="$TC/bin/llvm-ranlib" --nm="$TC/bin/llvm-nm" --strip="$TC/bin/llvm-strip" \
         --enable-pic --disable-doc --disable-programs --enable-static --disable-shared \
-        --disable-autodetect --disable-everything --enable-decoder=xmaframes --disable-debug \
+        --disable-autodetect --disable-everything --disable-debug \
+        --enable-decoder=xmaframes,wmv3,vc1,wmv2,wmv1,wmapro,wmav2,wmav1 --enable-parser=vc1 \
+        --enable-demuxer=asf --enable-protocol=file \
         --extra-cflags="-O2" \
         && make -j "$JOBS" && make install)
+    echo "$FFMPEG_TAG" > "$FFMPEG_OUT/.tag"
 fi
 
 # --- FreeType (for msdf-atlas-gen) -----------------------------------------------------------------
@@ -214,11 +223,11 @@ if [ "$SKIP_GAME" = 0 ]; then
     # API 29 gives native ELF TLS for the game's thread_local context.
     cmake -S "$ROOT" -B "$WORK/native" "${ANDROID_CMAKE[@]}" -DANDROID_PLATFORM=android-29 \
         -DANDROID_STL=c++_shared \
-        -DMARATHON_ANDROID_FFMPEG="$FFMPEG_OUT" -DMARATHON_HOST_FILE_TO_C="$FILE_TO_C" \
+        -DMARATHON_ANDROID_GENERATED="$GENERATED" -DMARATHON_ANDROID_FFMPEG="$FFMPEG_OUT" -DMARATHON_HOST_FILE_TO_C="$FILE_TO_C" \
         -DFREETYPE_LIBRARY="$FREETYPE_OUT/lib/libfreetype.a" \
         -DFREETYPE_INCLUDE_DIR_ft2build="$FREETYPE_OUT/include/freetype2" \
         -DFREETYPE_INCLUDE_DIR_freetype2="$FREETYPE_OUT/include/freetype2" \
-        -DMARATHON_RECOMP_OPTIMIZE_TOOLS=OFF -DSDL_TEST=OFF
+        -DMARATHON_RECOMP_OPTIMIZE_TOOLS=OFF -DSDL_TESTS=OFF -DSDL_TEST_LIBRARY=OFF
     ninja -C "$WORK/native" -j "$JOBS" MarathonRecomp
 fi
 
@@ -253,8 +262,8 @@ echo "$UNLUB_SHA256  $APP/app/libs/unlub.jar" | sha256sum -c --quiet - || die "u
 # --- APK -------------------------------------------------------------------------------------------
 log "APK"
 printf 'sdk.dir=%s\n' "$SDK" > "$APP/local.properties"
-export MARATHON_VERSION_CODE="${MARATHON_VERSION_CODE:-13}"
-export MARATHON_VERSION_NAME="${MARATHON_VERSION_NAME:-0.6.0}"
+export MARATHON_VERSION_CODE="${MARATHON_VERSION_CODE:-14}"
+export MARATHON_VERSION_NAME="${MARATHON_VERSION_NAME:-0.7.0}"
 (cd "$APP" && ./gradlew --no-daemon :app:assembleRelease)
 mkdir -p "$WORK/out"
 if [ "$SKIP_GAME" = 0 ]; then

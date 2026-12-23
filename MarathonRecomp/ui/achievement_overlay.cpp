@@ -9,6 +9,8 @@
 #include <app.h>
 #include <exports.h>
 
+#include "utils/host_thread.h"
+
 constexpr double OVERLAY_DURATION = 5.0;
 
 static bool g_isClosing{};
@@ -20,15 +22,42 @@ static Achievement g_achievement{};
 #ifdef __ANDROID__
 // Android port: libmain.so's static initialisers run on the Java UI thread, not on the thread
 // the game runs on, so "the main thread" is recorded by os/android/android_main.cpp instead.
-extern std::thread::id g_androidMainThreadId;
+extern uint32_t g_androidMainThreadId;
 #define g_mainThreadId g_androidMainThreadId
 #else
-static std::thread::id g_mainThreadId = std::this_thread::get_id();
+static uint32_t g_mainThreadId = HostThread::GetCurrentID();
 #endif
 
 static bool CanDequeueAchievement()
 {
-    return std::this_thread::get_id() == g_mainThreadId && !AchievementOverlay::s_queue.empty();
+    if (HostThread::GetCurrentID() != g_mainThreadId)
+        return false;
+
+    if (AchievementOverlay::s_queue.empty())
+        return false;
+
+    const auto pApp = AppMarathonRecomp::GetInstance();
+
+    if (!pApp)
+        return false;
+
+    const auto pDoc = pApp->m_pDoc;
+
+    if (!pDoc || pDoc->m_IsLoading)
+        return false;
+
+    const auto soundBankId = pDoc->m_spAudioPlayer->FindSoundBank("system");
+
+    if (soundBankId == -1)
+        return false;
+
+    const auto sound = pDoc->m_spAudioPlayer->FindSound(soundBankId, "deside");
+
+    if (sound.ID == -1)
+        return false;
+
+    // Only dequeue achievements when achievement sound is available.
+    return true;
 }
 
 void AchievementOverlay::Draw()
@@ -44,7 +73,7 @@ void AchievementOverlay::Draw()
         Game_PlaySound("deside");
     }
     
-    if (!s_isVisible)
+    if (!s_isVisible || !AppMarathonRecomp::ms_RenderUI)
         return;
     
     if (ImGui::GetTime() - g_appearTime >= OVERLAY_DURATION)
@@ -56,7 +85,7 @@ void AchievementOverlay::Draw()
     auto& strAchievementUnlocked = Localise("Achievements_Unlock");
     auto& strAchievementName = g_achievement.Name;
 
-    if (!Config::UseOfficialAchievementText)
+    if (!Config::UseOriginalAchievementText)
         strAchievementName = GetAchievementLocale(g_achievement.ID).Name;
 
     // Calculate text sizes.
